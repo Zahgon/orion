@@ -1,112 +1,24 @@
-// MIT License
-
-// Copyright (c) 2025-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-
-//! ### ML-KEM key usage recommendations
-//!
-//! In general, it is highly recommended to use the [`KeyPair`] type to deal with decapsulating operations, or decapsulation keys in general.
-//!
-//! A [`KeyPair`] requires, or automatically generates, a [`Seed`]. It cannot be made solely from encoded/serialized decapsulation key in bytes, unless a [`Seed`] is also provided.
-//!
-//! A seed is only 64 bytes, is fully FIPS compliant, and hardens against attacks described [here](https://eprint.iacr.org/2024/523).
-//!
-//! #### Serialized decapsulation keys
-//! It is possible to instantiate a [`DecapsulationKey`] directly, if strictly required, using [`DecapsulationKey::unchecked_from_slice()`].
-//!
-//! # Parameters:
-//! - `ek`: The public encapsulation key, for which a shared secret and ciphertext is generated.
-//! - `dk`: The secret decapsulation key, for which a ciphertext is used to derive a shared secret.
-//! - `c`: The public ciphertext, sent to the decapsulating party.
-//! - `m`: Explicit randomness used for encapsulation.
-//!
-//! # Errors:
-//! An error will be returned if:
-//! - [`getrandom::fill()`] fails during encapsulation.
-//! - `m` is not 32 bytes.
-//!
-//! # Panics:
-//! A panic will occur if:
-//! - [`getrandom::fill()`] fails during [`KeyPair::generate()`].
-//!
-//! # Security:
-//! - It is critical that both the seed and explicit randomness `m`, used for key generation and encapsulation
-//! are generated using a strong CSPRNG.
-//! - Users should always prefer encapsulation without specifying explicit randomness, if possible. `encap_deterministic()`
-//! exists mainly for `no_std` usage.
-//! - Prefer using [`KeyPair`] to create and use ML-KEM keys, which is MAL-BIND-K-CT secure.
-//!
-//! # Example:
-//! ```rust
-//! # #[cfg(feature = "safe_api")] {
-//! use orion::hazardous::kem::mlkem1024::*;
-//!
-//! let keypair = KeyPair::generate()?;
-//!
-//! let (sender_shared_secret, sender_ciphertext) = MlKem1024::encap(keypair.public())?;
-//! let recipient_shared_secret = MlKem1024::decap(keypair.private(), &sender_ciphertext)?;
-//!
-//! assert_eq!(sender_shared_secret, recipient_shared_secret);
-//! # }
-//! # Ok::<(), orion::errors::UnknownCryptoError>(())
-//! ```
-//! [`getrandom::fill()`]: getrandom::fill
-//! [`encap()`]: mlkem1024::MlKem1024::encap
-//! [`decap()`]: mlkem1024::MlKem1024::decap
-//! [`KeyPair::generate()`]: mlkem1024::KeyPair::generate
-//! [`KeyPair`]: mlkem1024::KeyPair
-//! [`Seed`]: mlkem1024::Seed
-//! [`DecapsulationKey`]: mlkem1024::DecapsulationKey
-//! [`DecapsulationKey::unchecked_from_slice()`]:  mlkem1024::DecapsulationKey::unchecked_from_slice
 
 use crate::errors::UnknownCryptoError;
 use crate::hazardous::kem::ml_kem::internal::*;
 pub use crate::hazardous::kem::ml_kem::Seed;
 
 construct_secret_key! {
-    /// A type to represent the `SharedSecret` that ML-KEM-1024 produces.
-    ///
-    /// This type simply holds bytes. Creating an instance from slices or similar,
-    /// performs no checks whatsoever.
-    ///
-    /// # Errors:
-    /// An error will be returned if:
-    /// - `slice` is not 32 bytes.
+    
     (SharedSecret, test_shared_key, MlKem1024Internal::SHARED_SECRET_SIZE, MlKem1024Internal::SHARED_SECRET_SIZE)
 }
 
 impl_from_trait!(SharedSecret, MlKem1024Internal::SHARED_SECRET_SIZE);
 
 construct_public! {
-    /// A type to represent the KEM `Ciphertext` that ML-KEM-1024 returns.
-    ///
-    /// # Errors:
-    /// An error will be returned if:
-    /// - `slice` is not 1568 bytes.
+    
     (Ciphertext, test_kem_ciphertext, MlKem1024Internal::CIPHERTEXT_SIZE, MlKem1024Internal::CIPHERTEXT_SIZE)
 }
 
 impl_from_trait!(Ciphertext, MlKem1024Internal::CIPHERTEXT_SIZE);
 
 #[derive(Debug, PartialEq)]
-/// A keypair of ML-KEM-1024 keys, that are derived from a given seed.
+
 pub struct KeyPair {
     seed: Seed,
     dk: DecapsulationKey,
@@ -115,242 +27,110 @@ pub struct KeyPair {
 impl KeyPair {
     #[cfg(feature = "safe_api")]
     #[cfg_attr(docsrs, doc(cfg(feature = "safe_api")))]
-    /// Generate a fresh [KeyPair].
-    pub fn generate() -> Result<Self, UnknownCryptoError> {
-        let seed = Seed::generate();
-        let (ek, dk) = KeyPairInternal::<MlKem1024Internal>::from_seed::<4, 1568, 3168>(&seed)?;
-
-        Ok(Self {
-            seed,
-            dk: DecapsulationKey {
-                value: dk,
-                cached_ek: EncapsulationKey { value: ek },
-            },
-        })
-    }
+    
+    pub fn generate() -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[cfg(feature = "safe_api")]
     #[cfg_attr(docsrs, doc(cfg(feature = "safe_api")))]
-    /// Instantiate a [KeyPair] with all key validation checks, described
-    /// in FIPS-203, Section 7.1, 7.2 and 7.3.
-    ///
-    /// The output keypair is the equivalent of using `KeyPair::try_from(seed: &Seed)`, but this
-    /// can be used, in order to check whether a decapsulation key
-    /// is valid in relation to the `seed` provided.
-    pub fn from_keys(seed: &Seed, dk: &DecapsulationKey) -> Result<Self, UnknownCryptoError> {
-        let unchecked_ek = EncapsulationKey::try_from(dk)?;
-        let (ek, dk) = KeyPairInternal::<MlKem1024Internal>::from_keys::<4, 1568, 3168, 1568>(
-            seed,
-            &unchecked_ek.value,
-            &dk.value,
-        )?;
+    
+    pub fn from_keys(seed: &Seed, dk: &DecapsulationKey) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
-        Ok(Self {
-            seed: Seed::from_slice(seed.unprotected_as_bytes()).unwrap(),
-            dk: DecapsulationKey {
-                value: dk,
-                cached_ek: EncapsulationKey { value: ek },
-            },
-        })
-    }
+    pub fn seed(&self) -> &Seed { panic!("STUB: not implemented") }
 
-    /// Get the [Seed] used to generate this keypair. Use this function in order to store
-    /// the private part of the keypair and regenerate it, when needed.
-    pub fn seed(&self) -> &Seed {
-        &self.seed
-    }
+    pub fn public(&self) -> &EncapsulationKey { panic!("STUB: not implemented") }
 
-    /// Get the public [EncapsulationKey] corresponding to this keypair.
-    pub fn public(&self) -> &EncapsulationKey {
-        &self.dk.cached_ek
-    }
-
-    /// Get the private [DecapsulationKey] used to generate this keypair. In order to store the private
-    /// part of this [KeyPair], use [KeyPair::seed()] instead.
-    pub fn private(&self) -> &DecapsulationKey {
-        &self.dk
-    }
+    pub fn private(&self) -> &DecapsulationKey { panic!("STUB: not implemented") }
 }
 
 impl TryFrom<&Seed> for KeyPair {
     type Error = UnknownCryptoError;
 
-    fn try_from(value: &Seed) -> Result<Self, Self::Error> {
-        let (ek, dk) = KeyPairInternal::<MlKem1024Internal>::from_seed::<4, 1568, 3168>(value)?;
-
-        Ok(Self {
-            seed: Seed::from_slice(value.unprotected_as_bytes()).unwrap(),
-            dk: DecapsulationKey {
-                value: dk,
-                cached_ek: EncapsulationKey { value: ek },
-            },
-        })
-    }
+    fn try_from(value: &Seed) -> Result<Self, Self::Error> { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug, PartialEq)]
-/// A type to represent the `DecapsulationKey` that ML-KEM-1024 produces.
+
 pub struct DecapsulationKey {
     pub(crate) value: DecapKey<4, 1568, 3168, MlKem1024Internal>,
-    // NOTE(brycx): This is simply a cache of the encapsulation key, so we avoid recomputing it
-    // on decap() operations. This is not a part of PartialEq, AsRef<> implementations or other logic
-    // pertaining to the `DecapsulationKey`, serving a purely internal purpose.
+    
     pub(crate) cached_ek: EncapsulationKey,
 }
 
 impl PartialEq<&[u8]> for DecapsulationKey {
-    fn eq(&self, other: &&[u8]) -> bool {
-        // Defer to DecapKey<> impl ct-eq
-        self.value == *other
-    }
+    fn eq(&self, other: &&[u8]) -> bool { panic!("STUB: not implemented") }
 }
 
 impl DecapsulationKey {
-    /// Instantiate a [DecapsulationKey] with only key-checks from FIPS-203, section 7.3. Not MAL-BIND-K-CT secure.
-    pub fn unchecked_from_slice(slice: &[u8]) -> Result<Self, UnknownCryptoError> {
-        let dk_unchecked =
-            DecapKey::<4, 1568, 3168, MlKem1024Internal>::unchecked_from_slice(slice)?;
-        let ek_unchecked =
-            EncapsulationKey::from_slice(dk_unchecked.get_encapsulation_key_bytes())?;
+    
+    pub fn unchecked_from_slice(slice: &[u8]) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
-        Ok(Self {
-            value: dk_unchecked,
-            cached_ek: ek_unchecked,
-        })
-    }
-
-    /// Perform decapsulation of a [Ciphertext].
-    pub fn decap(&self, c: &Ciphertext) -> Result<SharedSecret, UnknownCryptoError> {
-        let mut c_prime_buf = [0u8; MlKem1024Internal::CIPHERTEXT_SIZE];
-
-        #[cfg(feature = "zeroize")]
-        let mut k_internal = self.value.mlkem_decap_internal_with_ek(
-            c.as_ref(),
-            &mut c_prime_buf,
-            &self.cached_ek.value,
-        )?;
-        #[cfg(not(feature = "zeroize"))]
-        let k_internal = self.value.mlkem_decap_internal_with_ek(
-            c.as_ref(),
-            &mut c_prime_buf,
-            &self.cached_ek.value,
-        )?;
-
-        let k = SharedSecret::from_slice(&k_internal)?;
-        zeroize_call!(k_internal);
-
-        Ok(k)
-    }
+    pub fn decap(&self, c: &Ciphertext) -> Result<SharedSecret, UnknownCryptoError> { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug, PartialEq, Clone)]
-/// A type to represent the `EncapsulationKey` that ML-KEM-1024 returns.
+
 pub struct EncapsulationKey {
     pub(crate) value: EncapKey<4, 1568, MlKem1024Internal>,
 }
 
 impl PartialEq<&[u8]> for EncapsulationKey {
-    fn eq(&self, other: &&[u8]) -> bool {
-        self.value == *other
-    }
+    fn eq(&self, other: &&[u8]) -> bool { panic!("STUB: not implemented") }
 }
 
 impl TryFrom<&DecapsulationKey> for EncapsulationKey {
     type Error = UnknownCryptoError;
 
-    fn try_from(value: &DecapsulationKey) -> Result<Self, Self::Error> {
-        Ok(Self {
-            value: EncapKey::<4, 1568, MlKem1024Internal>::from_slice(
-                value.value.get_encapsulation_key_bytes(),
-            )?,
-        })
-    }
+    fn try_from(value: &DecapsulationKey) -> Result<Self, Self::Error> { panic!("STUB: not implemented") }
 }
 
 impl TryFrom<&[u8]> for EncapsulationKey {
     type Error = UnknownCryptoError;
 
-    /// Instantiate a [EncapsulationKey] with key-checks from FIPS-203, section 7.2.
-    fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
-        Ok(Self {
-            value: EncapKey::<4, 1568, MlKem1024Internal>::from_slice(value)?,
-        })
-    }
+    fn try_from(value: &[u8]) -> Result<Self, Self::Error> { panic!("STUB: not implemented") }
 }
 
 impl AsRef<[u8]> for EncapsulationKey {
-    fn as_ref(&self) -> &[u8] {
-        self.value.as_ref()
-    }
+    fn as_ref(&self) -> &[u8] { panic!("STUB: not implemented") }
 }
 
 impl EncapsulationKey {
-    /// Instantiate a [EncapsulationKey] with key-checks from FIPS-203, section 7.2.
-    pub fn from_slice(slice: &[u8]) -> Result<Self, UnknownCryptoError> {
-        Self::try_from(slice)
-    }
+    
+    pub fn from_slice(slice: &[u8]) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[cfg(feature = "safe_api")]
     #[cfg_attr(docsrs, doc(cfg(feature = "safe_api")))]
-    /// Given the [EncapsulationKey], generate a [SharedSecret] and associated [Ciphertext].
-    pub fn encap(&self) -> Result<(SharedSecret, Ciphertext), UnknownCryptoError> {
-        let mut m = zeroize_wrap!([0u8; 32]);
-        getrandom::fill(m.as_mut())?;
+    
+    pub fn encap(&self) -> Result<(SharedSecret, Ciphertext), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-        self.encap_deterministic(m.as_ref())
-    }
-
-    /// Given the [EncapsulationKey] and randomness `m`, generate a [SharedSecret] and associated [Ciphertext].
     pub fn encap_deterministic(
         &self,
         m: &[u8],
-    ) -> Result<(SharedSecret, Ciphertext), UnknownCryptoError> {
-        if m.len() != 32 {
-            return Err(UnknownCryptoError);
-        }
-
-        let mut c = Ciphertext::from_slice(&[0u8; MlKem1024Internal::CIPHERTEXT_SIZE])?;
-
-        #[cfg(feature = "zeroize")]
-        let mut k_internal = self.value.mlkem_encap_internal(m.as_ref(), &mut c.value)?;
-        #[cfg(not(feature = "zeroize"))]
-        let k_internal = self.value.mlkem_encap_internal(m.as_ref(), &mut c.value)?;
-
-        let k = SharedSecret::from_slice(k_internal.as_slice())?;
-        zeroize_call!(k_internal);
-
-        Ok((k, c))
-    }
+    ) -> Result<(SharedSecret, Ciphertext), UnknownCryptoError> { panic!("STUB: not implemented") }
 }
 
 #[derive(PartialEq, Debug)]
-/// ML-KEM-1024.
+
 pub struct MlKem1024;
 
 impl MlKem1024 {
-    /// Encapsulation key size (bytes).
+    
     pub const EK_SIZE: usize = MlKem1024Internal::EK_SIZE;
-    /// Decapsulation key size (bytes).
+    
     pub const DK_SIZE: usize = MlKem1024Internal::DK_SIZE;
-    /// Ciphertext size (bytes).
+    
     pub const CIPHERTEXT_SIZE: usize = MlKem1024Internal::CIPHERTEXT_SIZE;
-    /// Shared Secret size (bytes).
+    
     pub const SHARED_SECRET_SIZE: usize = MlKem1024Internal::SHARED_SECRET_SIZE;
 
     #[cfg(feature = "safe_api")]
     #[cfg_attr(docsrs, doc(cfg(feature = "safe_api")))]
-    /// Given the [EncapsulationKey], generate a [SharedSecret] and associated [Ciphertext].
-    pub fn encap(ek: &EncapsulationKey) -> Result<(SharedSecret, Ciphertext), UnknownCryptoError> {
-        ek.encap()
-    }
+    
+    pub fn encap(ek: &EncapsulationKey) -> Result<(SharedSecret, Ciphertext), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    /// Given the [DecapsulationKey], produce a [SharedSecret] using the [Ciphertext].
     pub fn decap(
         dk: &DecapsulationKey,
         c: &Ciphertext,
-    ) -> Result<SharedSecret, UnknownCryptoError> {
-        dk.decap(c)
-    }
+    ) -> Result<SharedSecret, UnknownCryptoError> { panic!("STUB: not implemented") }
 }
 
 #[cfg(test)]
@@ -400,7 +180,7 @@ mod tests {
         let kp = KeyPair::try_from(&seed).unwrap();
         let (ss_pubapi, ct_pubapi) = kp.public().encap_deterministic(&[125u8; 32]).unwrap();
         let mut c_prime = [0u8; MlKem1024Internal::CIPHERTEXT_SIZE];
-        // This call re-computes encap key internally from the bytes a decapkey would store.
+        
         let ss_privapi = kp
             .private()
             .value
@@ -430,8 +210,6 @@ mod tests {
         let mut m = [0u8; 32];
         getrandom::fill(m.as_mut()).unwrap();
 
-        // Using the same deterministic seed is in fact deterministic,
-        // also using correct length.
         assert_eq!(
             kp.public().encap_deterministic(&m).unwrap(),
             kp.public().encap_deterministic(&m).unwrap()
@@ -491,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    /// Basic no_std-compatible test.
+    
     fn basic_roundtrip() {
         let seed = Seed::from_slice(&[127u8; 64]).unwrap();
         let kp = KeyPair::try_from(&seed).unwrap();

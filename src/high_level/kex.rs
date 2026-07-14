@@ -1,86 +1,3 @@
-// MIT License
-
-// Copyright (c) 2021-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-
-//! Ephemeral key exchange.
-//!
-//! # Use case:
-//! `orion::kex` can be used to establish a pair of shared keys between two parties.
-//!
-//! # About:
-//! - Both [`EphemeralClientSession`] and [`EphemeralServerSession`] consume `self` when shared keys
-//!   are being established. You can therefore never use the same private key for more than a single
-//!   key exchange.
-//!
-//! This implementation is based on and compatible with the
-//! [key exchange API](https://doc.libsodium.org/key_exchange) of libsodium.
-//!
-//! # Parameters:
-//! - `server_public_key`: The server's public key used to establish the client's shared session keys.
-//! - `client_public_key`: The client's public key used to establish the server's shared session keys.
-//!
-//! # Errors:
-//! An error will be returned if:
-//! - If the key exchange results in an all-zero output.
-//!
-//! # Panics:
-//! A panic will occur if:
-//! - Failure to generate random bytes securely.
-//!
-//! # Security:
-//! - The API is designed to be ephemeral and a [`PrivateKey`] should not be used more than once.
-//!
-//! # Example:
-//! ```rust
-//! use orion::kex::*;
-//! use orion::aead;
-//!
-//! /// The server initializes their ephemeral session keys
-//! let session_server = EphemeralServerSession::new()?;
-//! let server_public_key = session_server.public_key();
-//!
-//! /// The client initializes their ephemeral session keys
-//! let session_client = EphemeralClientSession::new()?;
-//! let client_public_key = session_client.public_key().clone();
-//!
-//! let client_keys: SessionKeys = session_client
-//!     .establish_with_server(server_public_key)?;
-//!
-//! let server_keys: SessionKeys = session_server
-//!     .establish_with_client(&client_public_key)?;
-//!
-//! assert_eq!(client_keys.receiving(), server_keys.transport());
-//! assert_eq!(client_keys.transport(), server_keys.receiving());
-//!
-//! // The client can now "send" encrypted data to the server and vice versa
-//!
-//! // Client sends an encrypted message which the server decrypts:
-//! let client_msg = aead::seal(client_keys.transport(), b"Hello, server!")?;
-//! assert_eq!(aead::open(server_keys.receiving(), &client_msg)?, b"Hello, server!");
-//!
-//! // Server responds and client decrypts the received message:
-//! let server_msg = aead::seal(server_keys.transport(), b"Hello, client!")?;
-//! assert_eq!(aead::open(client_keys.receiving(), &server_msg)?, b"Hello, client!");
-//! # Ok::<(), orion::errors::UnknownCryptoError>(())
-//! ```
 
 #![cfg_attr(docsrs, doc(cfg(feature = "safe_api")))]
 
@@ -94,129 +11,68 @@ use crate::hazardous::hash::blake2::blake2b::{Blake2b, Digest};
 use core::convert::TryFrom;
 
 #[derive(Debug, PartialEq)]
-/// A key pair used to establish shared keys for a single session.
+
 pub struct EphemeralClientSession {
     private_key: PrivateKey,
     public_key: PublicKey,
 }
 
 impl EphemeralClientSession {
-    /// Generate a new random key pair.
-    pub fn new() -> Result<Self, UnknownCryptoError> {
-        let privkey = PrivateKey::generate();
-        let pubkey: PublicKey = PublicKey::try_from(&privkey)?;
+    
+    pub fn new() -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
-        Ok(Self {
-            private_key: privkey,
-            public_key: pubkey,
-        })
-    }
+    pub fn public_key(&self) -> &PublicKey { panic!("STUB: not implemented") }
 
-    /// Get a reference to the [`PublicKey`].
-    pub fn public_key(&self) -> &PublicKey {
-        &self.public_key
-    }
+    pub fn private_key(&self) -> &PrivateKey { panic!("STUB: not implemented") }
 
-    /// Get a reference to the [`PrivateKey`].
-    pub fn private_key(&self) -> &PrivateKey {
-        &self.private_key
-    }
-
-    /// Establish session keys with a server. This moves `self` to ensure that the keys
-    /// generated with [`Self::new()`] are only used for this key exchange, thus remaining ephemeral.
     pub fn establish_with_server(
         self,
         server_public_key: &PublicKey,
-    ) -> Result<SessionKeys, UnknownCryptoError> {
-        let q = x25519::key_agreement(&self.private_key, server_public_key)?;
-        let keys = establish_session_keys(&q, &self.public_key, server_public_key)?;
-
-        Ok(SessionKeys {
-            rx: SecretKey::from_slice(&keys.as_ref()[..32])?,
-            tx: SecretKey::from_slice(&keys.as_ref()[32..])?,
-        })
-    }
+    ) -> Result<SessionKeys, UnknownCryptoError> { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug, PartialEq)]
-/// A key pair used to establish shared keys for a single session.
+
 pub struct EphemeralServerSession {
     private_key: PrivateKey,
     public_key: PublicKey,
 }
 
 impl EphemeralServerSession {
-    /// Generate a new random key pair.
-    pub fn new() -> Result<Self, UnknownCryptoError> {
-        let privkey = PrivateKey::generate();
-        let pubkey: PublicKey = PublicKey::try_from(&privkey)?;
+    
+    pub fn new() -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
-        Ok(Self {
-            private_key: privkey,
-            public_key: pubkey,
-        })
-    }
+    pub fn public_key(&self) -> &PublicKey { panic!("STUB: not implemented") }
 
-    /// Get a reference to the [`PublicKey`].
-    pub fn public_key(&self) -> &PublicKey {
-        &self.public_key
-    }
+    pub fn private_key(&self) -> &PrivateKey { panic!("STUB: not implemented") }
 
-    /// Get a reference to the [`PrivateKey`].
-    pub fn private_key(&self) -> &PrivateKey {
-        &self.private_key
-    }
-
-    /// Establish session keys with a client. This moves `self` to ensure that the keys
-    /// generated with [`Self::new()`] are only used for this key exchange, thus remaining ephemeral.
     pub fn establish_with_client(
         self,
         client_public_key: &PublicKey,
-    ) -> Result<SessionKeys, UnknownCryptoError> {
-        let q = x25519::key_agreement(&self.private_key, client_public_key)?;
-        let keys = establish_session_keys(&q, client_public_key, &self.public_key)?;
-
-        Ok(SessionKeys {
-            rx: SecretKey::from_slice(&keys.as_ref()[32..])?,
-            tx: SecretKey::from_slice(&keys.as_ref()[..32])?,
-        })
-    }
+    ) -> Result<SessionKeys, UnknownCryptoError> { panic!("STUB: not implemented") }
 }
 
 #[allow(clippy::derive_partial_eq_without_eq)]
 #[derive(Debug, PartialEq)]
-/// A set of shared secrets for either transmitting to this entity or send to another party.
+
 pub struct SessionKeys {
     rx: SecretKey,
     tx: SecretKey,
 }
 
 impl SessionKeys {
-    /// Get the shared secret intended to be used for receiving data from the other party.
-    pub fn receiving(&self) -> &SecretKey {
-        &self.rx
-    }
+    
+    pub fn receiving(&self) -> &SecretKey { panic!("STUB: not implemented") }
 
-    /// Get the shared secret intended to be used for transporting data to the other party.
-    pub fn transport(&self) -> &SecretKey {
-        &self.tx
-    }
+    pub fn transport(&self) -> &SecretKey { panic!("STUB: not implemented") }
 }
 
-/// Using BLAKE2b, derive two shared secret from a scalarmult computation.
 fn establish_session_keys(
     shared_secret: &x25519::SharedKey,
     client_pk: &PublicKey,
     server_pk: &PublicKey,
-) -> Result<Digest, UnknownCryptoError> {
-    let mut ctx = Blake2b::new(64)?;
-    ctx.update(shared_secret.unprotected_as_bytes())?;
-    ctx.update(&client_pk.to_bytes())?;
-    ctx.update(&server_pk.to_bytes())?;
-    ctx.finalize()
-}
+) -> Result<Digest, UnknownCryptoError> { panic!("STUB: not implemented") }
 
-// Testing public functions in the module.
 #[cfg(test)]
 mod public {
     use super::*;
@@ -247,7 +103,7 @@ mod public {
 
     #[test]
     fn test_error_on_low_order_public() {
-        // Taken from: https://github.com/jedisct1/libsodium/blob/master/test/default/kx.c
+        
         let low_order_public: [u8; 32] = [
             0xe0, 0xeb, 0x7a, 0x7c, 0x3b, 0x41, 0xb8, 0xae, 0x16, 0x56, 0xe3, 0xfa, 0xf1, 0x9f,
             0xc4, 0x6a, 0xda, 0x09, 0x8d, 0xeb, 0x9c, 0x32, 0xb1, 0xfd, 0x86, 0x62, 0x05, 0x16,
@@ -261,7 +117,6 @@ mod public {
             .is_err());
     }
 
-    // The following are tests generated with sodiumoxide to test basic compatibility with libsodium API.
     #[test]
     fn libsodium_compat_test_1() {
         let client_pk = "299283d8713b7d430376cb257e13cd5ad1a6e5ebe6135417f4bb3b45bf42f31a";

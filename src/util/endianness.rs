@@ -1,35 +1,13 @@
-// MIT License
-
-// Copyright (c) 2019-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
 
 use core::convert::TryInto;
 use core::mem;
 
 macro_rules! impl_store_into {
     ($type_alias:ty, $conv_function:ident, $func_name:ident) => {
-        /// Store bytes in `src` in `dst`.
+        
         pub fn $func_name(src: &[$type_alias], dst: &mut [u8]) {
             let type_alias_len = mem::size_of::<$type_alias>();
-            // The length of src must be evenly divisible with the length of dst,
-            // making sure .chunks_exact() leaves no remainder.
+            
             assert_eq!(mem::size_of_val(src), dst.len());
 
             for (src_elem, dst_chunk) in src.iter().zip(dst.chunks_exact_mut(type_alias_len)) {
@@ -41,16 +19,14 @@ macro_rules! impl_store_into {
 
 macro_rules! impl_load_into {
     ($type_alias:ty, $type_alias_expr:ident, $conv_function:ident, $func_name:ident) => {
-        /// Load bytes in `src` into `dst`.
+        
         pub fn $func_name(src: &[u8], dst: &mut [$type_alias]) {
             let type_alias_len = mem::size_of::<$type_alias>();
-            // The length of src must be evenly divisible with the length of dst,
-            // making sure .chunks_exact() leaves no remainder.
+            
             assert_eq!(mem::size_of_val(dst), src.len());
 
             for (src_chunk, dst_elem) in src.chunks_exact(type_alias_len).zip(dst.iter_mut()) {
-                // The above assert and this debug assert should prove that .unwrap()
-                // cannot panic using TryInto.
+                
                 debug_assert_eq!(src_chunk.len(), type_alias_len);
                 *dst_elem = $type_alias_expr::$conv_function(src_chunk.try_into().unwrap());
             }
@@ -60,10 +36,9 @@ macro_rules! impl_load_into {
 
 macro_rules! impl_load {
     ($type_alias:ty, $type_alias_expr:ident, $conv_function:ident, $func_name:ident) => {
-        /// Convert bytes in `src` to a given primitive.
+        
         pub fn $func_name(src: &[u8]) -> $type_alias {
-            // Satisfying this assert should prove that using TryInto
-            // cannot panic.
+            
             assert_eq!(mem::size_of::<$type_alias>(), src.len());
             $type_alias_expr::$conv_function(src.try_into().unwrap())
         }
@@ -82,7 +57,6 @@ impl_store_into!(u32, to_le_bytes, store_u32_into_le);
 #[cfg(any(feature = "safe_api", feature = "alloc", test))]
 impl_store_into!(u64, to_le_bytes, store_u64_into_le);
 
-// Testing public functions in the module.
 #[cfg(test)]
 mod public {
     use super::*;
@@ -125,21 +99,18 @@ mod public {
     test_empty_src_panic! {test_panic_empty_store_u32_le, &[0u32; 0], [0u8; 24], store_u32_into_le}
     test_empty_src_panic! {test_panic_empty_store_u64_le, &[0u64; 0], [0u8; 24], store_u64_into_le}
 
-    // -1 too low
     test_dst_length_panic! {test_dst_length_load_u32_le_low, &[0u8; 64], [0u32; 15], load_u32_into_le}
     test_dst_length_panic! {test_dst_length_load_u64_le_low, &[0u8; 64], [0u64; 7], load_u64_into_le}
 
     test_dst_length_panic! {test_dst_length_store_u32_le_low, &[0u32; 15], [0u8; 64], store_u32_into_le}
     test_dst_length_panic! {test_dst_length_store_u64_le_low, &[0u64; 7], [0u8; 64], store_u64_into_le}
 
-    // +1 too high
     test_dst_length_panic! {test_dst_length_load_u32_le_high, &[0u8; 64], [0u32; 17], load_u32_into_le}
     test_dst_length_panic! {test_dst_length_load_u64_le_high, &[0u8; 64], [0u64; 9], load_u64_into_le}
 
     test_dst_length_panic! {test_dst_length_store_u32_le_high, &[0u32; 17], [0u8; 64], store_u32_into_le}
     test_dst_length_panic! {test_dst_length_store_u64_le_high, &[0u64; 9], [0u8; 64], store_u64_into_le}
 
-    // Ok
     test_dst_length_ok! {test_dst_length_load_u32_le_ok, &[0u8; 64], [0u32; 16], load_u32_into_le}
     test_dst_length_ok! {test_dst_length_load_u64_le_ok, &[0u8; 64], [0u64; 8], load_u64_into_le}
 
@@ -307,26 +278,26 @@ mod public {
 
     #[quickcheck]
     #[cfg(feature = "safe_api")]
-    /// Load and store should not change the result.
+    
     fn prop_load_store_u32_le(src: Vec<u8>) -> bool {
         if !src.is_empty() && src.len() % 4 == 0 {
             let mut dst_load = vec![0u32; src.len() / 4];
             load_u32_into_le(&src[..], &mut dst_load);
-            // Test that loading a single also is working correctly
+            
             dst_load[0] = load_u32_le(&src[..4]);
             let mut dst_store = src.clone();
             store_u32_into_le(&dst_load[..], &mut dst_store);
 
             dst_store == src
         } else {
-            // Otherwise above functions panic.
+            
             true
         }
     }
 
     #[quickcheck]
     #[cfg(feature = "safe_api")]
-    /// Load and store should not change the result.
+    
     fn prop_load_store_u64_le(src: Vec<u8>) -> bool {
         if !src.is_empty() && src.len() % 8 == 0 {
             let mut dst_load = vec![0u64; src.len() / 8];
@@ -336,21 +307,21 @@ mod public {
 
             dst_store == src
         } else {
-            // Otherwise above functions panic.
+            
             true
         }
     }
 
     #[quickcheck]
     #[cfg(feature = "safe_api")]
-    /// Store and load should not change the result.
+    
     fn prop_store_load_u32_le(src: Vec<u32>) -> bool {
         let mut dst_store = vec![0u8; src.len() * 4];
         store_u32_into_le(&src[..], &mut dst_store);
         let mut dst_load = src.clone();
         load_u32_into_le(&dst_store[..], &mut dst_load);
         if dst_store.len() >= 4 {
-            // Test that loading a single also is working correctly
+            
             dst_load[0] = load_u32_le(&dst_store[..4]);
         }
 
@@ -359,7 +330,7 @@ mod public {
 
     #[quickcheck]
     #[cfg(feature = "safe_api")]
-    /// Store and load should not change the result.
+    
     fn prop_store_load_u64_le(src: Vec<u64>) -> bool {
         let mut dst_store = vec![0u8; src.len() * 8];
         store_u64_into_le(&src[..], &mut dst_store);

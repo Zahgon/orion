@@ -1,94 +1,3 @@
-// MIT License
-
-// Copyright (c) 2020-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-
-//! Password hashing and verification.
-//!
-//! # Use case:
-//! `orion::pwhash` is suitable for securely storing passwords.
-//!
-//! An example of this would be needing to store user passwords (from a sign-up
-//! at a webstore) in a server database,
-//! where a potential disclosure of the data in this database should not result
-//! in the user's actual passwords being disclosed as well.
-//!
-//! # About:
-//! - Uses Argon2i.
-//! - A salt of 16 bytes is automatically generated.
-//! - The password hash length is set to 32.
-//!
-//! [`PasswordHash`] provides two ways of retrieving the hashed password:
-//! - [`PasswordHash::unprotected_as_encoded()`] returns the hashed password in an encoded form.
-//!   The encoding specifies the settings used to hash the password.
-//! - [`PasswordHash::unprotected_as_bytes()`] returns only the hashed password in raw bytes.
-//!
-//! The following is an example of how the encoded password hash might look:
-//! ```text
-//! $argon2i$v=19$m=8192,t=3,p=1$c21hbGxzYWx0$lmO1aPPy3x0CcvrKpFLi1TL/uSVJ/eO5hPHiWZFaWvY
-//! ```
-//!
-//! See a more detailed description of the [encoding format here].
-//!
-//! # Note:
-//! This implementation only supports a single thread/lane.
-//!
-//! # Parameters:
-//! - `password`: The password to be hashed.
-//! - `expected`: The expected password hash.
-//! - `iterations`: Iterations cost parameter for Argon2i.
-//! - `memory`: Memory (in kibibytes (KiB)) cost parameter for Argon2i.
-//!
-//! # Errors:
-//! An error will be returned if:
-//! - `memory` is less than 8.
-//! - `iterations` is less than 3.
-//! - The length of the `password` is greater than [`isize::MAX`].
-//! - The password hash does not match `expected`.
-//!
-//! # Panics:
-//! A panic will occur if:
-//! - Failure to generate random bytes securely.
-//!
-//! # Security:
-//! - [`PasswordHash::unprotected_as_encoded()`] and [`PasswordHash::unprotected_as_bytes()`] should never
-//!   be used to compare password hashes, as these will not run in constant-time.
-//!   Either use [`hash_password_verify()`] or compare two [`PasswordHash`]es.
-//! - Choosing the correct cost parameters is important for security. Please refer to [libsodium's docs]
-//!   for a description of how to do this.
-//!
-//! If the concrete cost parameters needed are unclear, please refer to [OWASP] for recommended minimum values.
-//!
-//! # Example:
-//! ```rust
-//! use orion::pwhash;
-//!
-//! let password = pwhash::Password::from_slice(b"Secret password")?;
-//!
-//! let hash = pwhash::hash_password(&password, 3, 1<<16)?;
-//! assert!(pwhash::hash_password_verify(&hash, &password).is_ok());
-//! # Ok::<(), orion::errors::UnknownCryptoError>(())
-//! ```
-//! [encoding format here]: https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md
-//! [libsodium's docs]: https://download.libsodium.org/doc/password_hashing/default_phf#guidelines-for-choosing-the-parameters
-//! [OWASP]: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 
 #![cfg_attr(docsrs, doc(cfg(feature = "safe_api")))]
 
@@ -105,67 +14,12 @@ use serde::{
     ser::{Serialize, Serializer},
 };
 
-/// The length of the salt used for password hashing.
 pub const SALT_LENGTH: usize = 16;
 
-/// The length of the hashed password.
 pub const PWHASH_LENGTH: usize = 32;
 
-/// Minimum amount of iterations.
 pub(crate) const MIN_ITERATIONS: u32 = 3;
 
-/// A type to represent the `PasswordHash` that Argon2i returns when used for password hashing.
-///
-///
-/// # Errors:
-/// An error will be returned if:
-/// - The encoded password hash contains whitespace.
-/// - The encoded password hash has a parallelism count other than 1.
-/// - The encoded password contains any other fields than: The algorithm name,
-///   version, m, t, p and the salt and password hash.
-/// - The encoded password hash contains invalid Base64 encoding.
-/// - Any decimal parameter value, such as m, contains leading zeroes and is longer
-///   than a single character.
-/// - `iterations` is less than 3.
-/// - `memory` is less than 8.
-/// - `password` is not 32 bytes.
-/// - `salt` is not 16 bytes.
-/// - The encoded password hash contains numerical values that cannot
-///   be represented as a `u32`.
-/// - The encoded password hash length is less than [`PasswordHash::MIN_ENCODED_LEN`] or greater than [`PasswordHash::MAX_ENCODED_LEN`].
-/// - The parameters in the encoded password hash are not correctly ordered. The ordering must be:
-///   `$argon2i$v=19$m=<value>,t=<value>,p=<value>$<salt>$<hash>`
-/// # Panics:
-/// A panic will occur if:
-/// - Overflowing calculations happen on `usize` when decoding the password and salt from Base64.
-///
-/// # Security:
-/// - __**Avoid using**__ `unprotected_as_bytes()` whenever possible, as it breaks all protections
-///   that the type implements.
-/// - Never use `unprotected_as_bytes()` or `unprotected_as_encoded()` to compare password hashes,
-///   as that will not run in constant-time. Compare `PasswordHash`es directly using `==` instead.
-/// - The trait `PartialEq<&'_ [u8]>` is implemented for this type so that users are not tempted
-///   to call `unprotected_as_bytes` to compare this sensitive value to a byte slice. The trait
-///   is implemented in such a way that the comparison happens in constant time. Thus, users should
-///   prefer `SecretType == &[u8]` over `SecretType.unprotected_as_bytes() == &[u8]`.
-///
-/// Examples are shown below. The examples apply to any type that implements `PartialEq<&'_ [u8]>`.
-/// ```rust
-/// use orion::hazardous::mac::hmac::sha512::Tag;
-/// # use orion::errors::UnknownCryptoError;
-///
-/// # fn main() -> Result<(), Box<UnknownCryptoError>> {
-/// // Initialize an arbitrary, 64-byte tag.
-/// let tag = Tag::from_slice(&[1; 64])?;
-///
-/// // Secure, constant-time comparison with a byte slice
-/// assert_eq!(tag, &[1; 64][..]);
-///
-/// // Secure, constant-time comparison with another Tag
-/// assert_eq!(tag, Tag::from_slice(&[1; 64])?);
-/// # Ok(())
-/// # }
-/// ```
 pub struct PasswordHash {
     encoded_password_hash: String,
     password_hash: Vec<u8>,
@@ -176,305 +30,90 @@ pub struct PasswordHash {
 
 #[allow(clippy::len_without_is_empty)]
 impl PasswordHash {
-    /// Given a 16-byte salt (22 characters encoded) and 32-byte password hash (43 characters encoded),
-    /// and parameters (m, t) in decimal representation of 1..10 in length, 92 is the minimum length for an encoded password hash.
+    
     pub const MIN_ENCODED_LEN: usize = 92;
 
-    /// Given a 16-byte salt (22 characters encoded) and 32-byte password hash (43 characters encoded),
-    /// and parameters (m, t) in decimal representation of 1..10 in length, 110 is the maximum length for an encoded password hash.
     pub const MAX_ENCODED_LEN: usize = 110;
 
-    /// Parse a decimal parameter value to a u32. Returns an error on overflow
-    /// and if the value has leading zeroes.
-    fn parse_decimal_value(value: &str) -> Result<u32, UnknownCryptoError> {
-        // See: https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md#decimal-encoding
-        if value.len() > 1 && value.starts_with('0') {
-            return Err(UnknownCryptoError);
-        }
-        // .parse::<T>() detects overflows (in debug and release builds)
-        // and rejects empty strings. If the value contains spaces, parsing
-        // also fails.
-        Ok(value.parse::<u32>()?)
-    }
+    fn parse_decimal_value(value: &str) -> Result<u32, UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    /// Encode password hash, salt and parameters for storage.
     fn encode(
         password_hash: &[u8],
         salt: &[u8],
         iterations: u32,
         memory: u32,
-    ) -> Result<String, UnknownCryptoError> {
-        Ok(format!(
-            "$argon2i$v=19$m={},t={},p=1${}${}",
-            memory,
-            iterations,
-            Base64NoPadding::encode_to_string(salt)?,
-            Base64NoPadding::encode_to_string(password_hash)?,
-        ))
-    }
+    ) -> Result<String, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-    /// Construct from given byte slice and parameters.
+    
     pub fn from_slice(
         password_hash: &[u8],
         salt: &[u8],
         iterations: u32,
         memory: u32,
-    ) -> Result<Self, UnknownCryptoError> {
-        if password_hash.len() != PWHASH_LENGTH {
-            return Err(UnknownCryptoError);
-        }
-        if salt.len() != SALT_LENGTH {
-            return Err(UnknownCryptoError);
-        }
-        if iterations < MIN_ITERATIONS {
-            return Err(UnknownCryptoError);
-        }
-        if memory < MIN_MEMORY {
-            return Err(UnknownCryptoError);
-        }
-
-        let encoded_password_hash = Self::encode(password_hash, salt, iterations, memory)?;
-
-        Ok(Self {
-            encoded_password_hash,
-            password_hash: password_hash.into(),
-            salt: Salt::from_slice(salt)?,
-            iterations,
-            memory,
-        })
-    }
+    ) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-    /// Construct from encoded password hash.
-    pub fn from_encoded(password_hash: &str) -> Result<Self, UnknownCryptoError> {
-        if password_hash.len() > Self::MAX_ENCODED_LEN
-            || password_hash.len() < Self::MIN_ENCODED_LEN
-        {
-            return Err(UnknownCryptoError);
-        }
-
-        if password_hash.contains(' ') {
-            return Err(UnknownCryptoError);
-        }
-
-        let parts_split = password_hash.split('$').collect::<Vec<&str>>();
-        if parts_split.len() != 6 {
-            return Err(UnknownCryptoError);
-        }
-        let mut parts = parts_split.into_iter();
-        if parts.next() != Some("") {
-            return Err(UnknownCryptoError);
-        }
-        if parts.next() != Some("argon2i") {
-            return Err(UnknownCryptoError);
-        }
-        if parts.next() != Some("v=19") {
-            return Err(UnknownCryptoError);
-        }
-
-        // Splits as ["m", "X", "t", "Y", "p", "Z"] where m=X, t=Y and p=Z.
-        let param_parts_split = parts
-            .next()
-            .unwrap()
-            .split(['=', ','])
-            .collect::<Vec<&str>>();
-        if param_parts_split.len() != 6 {
-            return Err(UnknownCryptoError);
-        }
-        let mut param_parts = param_parts_split.into_iter();
-
-        if param_parts.next() != Some("m") {
-            return Err(UnknownCryptoError);
-        }
-
-        let memory = Self::parse_decimal_value(param_parts.next().unwrap())?;
-        if memory < MIN_MEMORY {
-            return Err(UnknownCryptoError);
-        }
-
-        if param_parts.next() != Some("t") {
-            return Err(UnknownCryptoError);
-        }
-        let iterations = Self::parse_decimal_value(param_parts.next().unwrap())?;
-        if iterations < MIN_ITERATIONS {
-            return Err(UnknownCryptoError);
-        }
-
-        if param_parts.next() != Some("p") {
-            return Err(UnknownCryptoError);
-        }
-        let lanes = Self::parse_decimal_value(param_parts.next().unwrap())?;
-        if lanes != LANES {
-            return Err(UnknownCryptoError);
-        }
-
-        let salt = Base64NoPadding::decode_to_vec(parts.next().unwrap(), None)?;
-        if salt.len() != SALT_LENGTH {
-            return Err(UnknownCryptoError);
-        }
-        let password_hash_raw = Base64NoPadding::decode_to_vec(parts.next().unwrap(), None)?;
-        if password_hash_raw.len() != PWHASH_LENGTH {
-            return Err(UnknownCryptoError);
-        }
-
-        Ok(Self {
-            encoded_password_hash: password_hash.into(),
-            password_hash: password_hash_raw,
-            salt: Salt::from_slice(&salt)?,
-            iterations,
-            memory,
-        })
-    }
+    
+    pub fn from_encoded(password_hash: &str) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[inline]
-    /// Return encoded password hash. __**Warning**__: Should not be used to verify
-    /// password hashes. This __**breaks protections**__ that the type implements.
-    pub fn unprotected_as_encoded(&self) -> &str {
-        self.encoded_password_hash.as_ref()
-    }
+    
+    pub fn unprotected_as_encoded(&self) -> &str { panic!("STUB: not implemented") }
 
     #[inline]
-    /// Return the password hash as byte slice. __**Warning**__: Should not be used unless strictly
-    /// needed. This __**breaks protections**__ that the type implements.
-    pub fn unprotected_as_bytes(&self) -> &[u8] {
-        self.password_hash.as_ref()
-    }
+    
+    pub fn unprotected_as_bytes(&self) -> &[u8] { panic!("STUB: not implemented") }
 
     #[inline]
-    /// Return the length of the password hash.
-    pub fn len(&self) -> usize {
-        self.password_hash.len()
-    }
+    
+    pub fn len(&self) -> usize { panic!("STUB: not implemented") }
 
     #[inline]
-    /// Return `true` if the password hash is empty, `false` otherwise.
-    ///
-    /// __NOTE__: This method should always return `false`, since there shouldn't be a way
-    /// to create an empty password hash.
-    pub fn is_empty(&self) -> bool {
-        debug_assert_eq!(self.encoded_password_hash.is_empty(), self.password_hash.is_empty(),
-                   "Both the encoded password hash and the raw hash must be non-empty or empty at the same time.");
-        self.password_hash.is_empty()
-    }
+    
+    pub fn is_empty(&self) -> bool { panic!("STUB: not implemented") }
 }
 
 impl core::fmt::Debug for PasswordHash {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "PasswordHash {{ encoded_password_hash: [***OMITTED***], password_hash: [***OMITTED***], iterations: \
-             {:?}, memory: {:?} }}",
-            self.iterations, self.memory
-        )
-    }
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result { panic!("STUB: not implemented") }
 }
 
 impl_ct_partialeq_trait!(PasswordHash, unprotected_as_bytes);
 
 #[cfg(feature = "serde")]
 #[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
-/// `PasswordHash` serializes as would a [`String`](std::string::String). Note that
-/// the serialized type likely does not have the same protections that Orion
-/// provides, such as constant-time operations. A good rule of thumb is to only
-/// serialize these types for storage. Don't operate on the serialized types.
+
 impl Serialize for PasswordHash {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
-    {
-        let encoded_string = self.unprotected_as_encoded();
-        serializer.serialize_str(encoded_string)
-    }
+    { panic!("STUB: not implemented") }
 }
 
 #[cfg(feature = "serde")]
 #[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
-/// `PasswordHash` deserializes from a [`String`](std::string::String).
+
 impl<'de> Deserialize<'de> for PasswordHash {
     fn deserialize<D>(deserializer: D) -> Result<PasswordHash, D::Error>
     where
         D: Deserializer<'de>,
-    {
-        let encoded_str = String::deserialize(deserializer)?;
-        PasswordHash::from_encoded(&encoded_str).map_err(de::Error::custom)
-    }
+    { panic!("STUB: not implemented") }
 }
 
 #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-/// Hash a password using Argon2i.
+
 pub fn hash_password(
     password: &Password,
     iterations: u32,
     memory: u32,
-) -> Result<PasswordHash, UnknownCryptoError> {
-    if iterations < MIN_ITERATIONS {
-        return Err(UnknownCryptoError);
-    }
+) -> Result<PasswordHash, UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    // Cannot panic as this is a valid size.
-    let salt = Salt::generate(SALT_LENGTH).unwrap();
-    let mut buffer = zeroize_wrap!([0u8; PWHASH_LENGTH]);
-
-    argon2i::derive_key(
-        password.unprotected_as_bytes(),
-        salt.as_ref(),
-        iterations,
-        memory,
-        None,
-        None,
-        buffer.as_mut(),
-    )?;
-
-    PasswordHash::from_slice(buffer.as_ref(), salt.as_ref(), iterations, memory)
-}
-
-/// Hash and verify a password using Argon2i. The Argon2i parameters `iterations`
-/// and `memory` will be pulled from the `expected: &PasswordHash` argument. If
-/// you want to manually specify the iterations and memory for Argon2i to use in
-/// hashing the `password` argument, see the
-/// [`hazardous::kdf`](crate::hazardous::kdf::argon2i) module.
-///
-/// # Example:
-/// ```rust
-/// use orion::pwhash;
-///
-/// let password = pwhash::Password::from_slice(b"Secret password")?;
-/// let wrong_password = pwhash::Password::from_slice(b"hunter2")?;
-///
-/// // Pretend these are stored somewhere and out-of-mind, e.g. in a database.
-/// let hash1 = pwhash::hash_password(&password, 3, 1<<15)?;
-/// let hash2 = pwhash::hash_password(&password, 4, 2<<15)?;
-///
-/// // We don't have to remember which password used what parameters when it's
-/// // time to verify them. Both will correctly return `Ok(())`.
-/// assert!(pwhash::hash_password_verify(&hash1, &password).is_ok());
-/// assert!(pwhash::hash_password_verify(&hash2, &password).is_ok());
-///
-/// // The only way to get a failing result is to use the wrong password.
-/// assert!(pwhash::hash_password_verify(&hash1, &wrong_password).is_err());
-/// # Ok::<(), orion::errors::UnknownCryptoError>(())
-/// ```
 #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
 pub fn hash_password_verify(
     expected: &PasswordHash,
     password: &Password,
-) -> Result<(), UnknownCryptoError> {
-    let mut buffer = zeroize_wrap!([0u8; PWHASH_LENGTH]);
+) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    argon2i::verify(
-        expected.unprotected_as_bytes(),
-        password.unprotected_as_bytes(),
-        expected.salt.as_ref(),
-        expected.iterations,
-        expected.memory,
-        None,
-        None,
-        buffer.as_mut(),
-    )
-}
-
-// Testing public functions in the module.
 #[cfg(test)]
 mod public {
     use super::*;
@@ -511,8 +150,6 @@ mod public {
         }
     }
 
-    /// The tests herein were generated with the CLI tool from the reference implementation at:
-    /// https://github.com/P-H-C/phc-winner-argon2/commit/62358ba2123abd17fccf2a108a301d4b52c01a7c
     mod test_encoding_from_ref {
         use super::*;
         use hex;
@@ -545,7 +182,7 @@ mod public {
 
         #[test]
         fn test_encoding_and_verify_3() {
-            // Different salt from test 2
+            
             let password = Password::from_slice(b"passwordPASSWORDPassword").unwrap();
             let raw_hash =
                 hex::decode("fa9ea96fecd0998251d698c1303edda4df3889a39bfa87cd5e7b8656ef61b510")
@@ -681,7 +318,7 @@ mod public {
         fn test_bad_encoding_invalid_memory() {
             let exact_min = "$argon2i$v=19$m=8,t=3,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
             let less = "$argon2i$v=19$m=7,t=3,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
-            // Throws error during parsing as u32
+            
             let u32_overflow = format!("$argon2i$v=19$m={},t=3,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA", u64::MAX);
 
             assert!(PasswordHash::from_encoded(exact_min).is_ok());
@@ -693,7 +330,7 @@ mod public {
         fn test_bad_encoding_invalid_iterations() {
             let exact_min = "$argon2i$v=19$m=65536,t=3,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
             let less = "$argon2i$v=19$m=65536,t=2,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
-            // Throws error during parsing as u32
+            
             let u32_overflow = format!("$argon2i$v=19$m=65536,t={},p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA", u64::MAX);
 
             assert!(PasswordHash::from_encoded(exact_min).is_ok());
@@ -774,7 +411,7 @@ mod public {
 
         #[test]
         fn test_bad_encoding_first_not_empty() {
-            // Nothing should precede "$argon2i"
+            
             let non_empty_first = "apples$argon2i$v=19$m=4096,t=3,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
 
             assert!(PasswordHash::from_encoded(non_empty_first).is_err());
@@ -791,10 +428,7 @@ mod public {
 
         #[test]
         fn test_decimal_value_reject_leading_zeroes() {
-            // https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md#decimal-encoding
-            // According to the specification, the decimal parameters may not start with 0, if there is more than
-            // one character in the string. .parse::<u32>() will ignore leading 0's, so it will parse "0032" -> 32u32.
-            // Test here that these cases are detected and rejected by returning an error.
+            
             let valid = "$argon2i$v=19$m=65536,t=3,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
             let invalid0 = "$argon2i$v=019$m=65536,t=3,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
             let invalid1 = "$argon2i$v=19$m=065536,t=3,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
@@ -815,10 +449,9 @@ mod public {
             let maximum = "$argon2i$v=19$m=1111111111,t=1111111111,p=1$cHBwcHBwcHBwcHBwcHBwcA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
             assert_eq!(maximum.len(), PasswordHash::MAX_ENCODED_LEN);
 
-            // salt removed one char
             let less = "$argon2i$v=19$m=8,t=3,p=1$cHBwcHBwcHBwcHBwcHBwc$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
             assert_eq!(less.len(), PasswordHash::MIN_ENCODED_LEN - 1);
-            // salt added one char
+            
             let more = "$argon2i$v=19$m=1111111111,t=1111111111,p=1$cHBwcHBwcHBwcHBwcHBwcAA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA";
             assert_eq!(more.len(), PasswordHash::MAX_ENCODED_LEN + 1);
 
@@ -858,7 +491,7 @@ mod public {
 
         #[quickcheck]
         #[cfg(feature = "safe_api")]
-        /// If valid params then it's always valid to encode/decode.
+        
         fn prop_always_produce_valid_encoding(
             password: Vec<u8>,
             salt: Vec<u8>,

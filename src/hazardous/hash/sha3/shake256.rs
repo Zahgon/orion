@@ -1,142 +1,46 @@
-// MIT License
-
-// Copyright (c) 2024-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-
-//! # Parameters:
-//! - `data`: The data to be hashed.
-//!
-//! # Errors:
-//! An error will be returned if:
-//! - [`absorb()`] is called after [`squeeze()`] without a [`reset()`] in
-//!   between.
-//!
-//! # Security:
-//! - 256-bit security against all attacks requires a minimum of 512 bits output (64 bytes).
-//!
-//! # Example:
-//! ```rust
-//! use orion::hazardous::hash::sha3::shake256::Shake256;
-//!
-//! // Using the streaming interface
-//! let mut state = Shake256::new();
-//! state.absorb(b"Hello world")?;
-//!
-//! let mut dest = [0u8; 64];
-//! state.squeeze(&mut dest[..32])?;
-//! state.squeeze(&mut dest[32..])?;
-//! # Ok::<(), orion::errors::UnknownCryptoError>(())
-//! ```
-//! [`absorb()`]: shake256::Shake256::absorb
-//! [`reset()`]: shake256::Shake256::reset
-//! [`squeeze()`]: shake256::Shake256::squeeze
 
 use super::Shake;
 use crate::errors::UnknownCryptoError;
 #[cfg(feature = "safe_api")]
 use std::io;
 
-/// Rate of SHAKE-256.
 pub const SHAKE_256_RATE: usize = 136;
 
 #[derive(Clone, Debug)]
-/// SHAKE-256 streaming state.
+
 pub struct Shake256 {
     pub(crate) _state: Shake<SHAKE_256_RATE>,
 }
 
 impl Default for Shake256 {
-    fn default() -> Self {
-        Self::new()
-    }
+    fn default() -> Self { panic!("STUB: not implemented") }
 }
 
 #[cfg_attr(docsrs, doc(cfg(feature = "safe_api")))]
-/// Example: hashing from a [`Read`](std::io::Read)er with Shake256.
-/// ```rust
-/// use orion::{
-///     hazardous::hash::sha3::shake256::Shake256,
-///     errors::UnknownCryptoError,
-/// };
-/// use std::io::{self, Read, Write};
-///
-/// // `reader` could also be a `File::open(...)?`.
-/// let mut reader = io::Cursor::new(b"some data");
-/// let mut hasher = Shake256::new();
-/// std::io::copy(&mut reader, &mut hasher)?;
-///
-/// let mut dest = [0u8; 64];
-/// hasher.squeeze(&mut dest)?;
-///
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
+
 #[cfg(feature = "safe_api")]
 impl io::Write for Shake256 {
-    /// Update the hasher's internal state with *all* of the bytes given.
-    /// If this function returns the `Ok` variant, it's guaranteed that it
-    /// will contain the length of the buffer passed to [`Write`](std::io::Write).
-    /// Note that this function is just a small wrapper over
-    /// [`Shake256::absorb`](crate::hazardous::hash::sha3::shake256::Shake256::absorb).
-    ///
-    /// ## Errors:
-    /// This function will only ever return the [`std::io::ErrorKind::Other`]()
-    /// variant when it returns an error. Additionally, this will always contain Orion's
-    /// [`UnknownCryptoError`] type.
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.absorb(bytes).map_err(io::Error::other)?;
-        Ok(bytes.len())
-    }
+    
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> { panic!("STUB: not implemented") }
 
-    /// This type doesn't buffer writes, so flushing is a no-op.
-    fn flush(&mut self) -> Result<(), io::Error> {
-        Ok(())
-    }
+    fn flush(&mut self) -> Result<(), io::Error> { panic!("STUB: not implemented") }
 }
 
 impl Shake256 {
-    /// Initialize a `Shake256` struct.
-    pub fn new() -> Self {
-        Self {
-            _state: Shake::<SHAKE_256_RATE>::_new(64),
-        }
-    }
+    
+    pub fn new() -> Self { panic!("STUB: not implemented") }
 
-    /// Reset to `new()` state.
-    pub fn reset(&mut self) {
-        self._state._reset();
-    }
+    pub fn reset(&mut self) { panic!("STUB: not implemented") }
 
     #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-    /// Update state with `data`. This can be called multiple times.
-    pub fn absorb(&mut self, data: &[u8]) -> Result<(), UnknownCryptoError> {
-        self._state._absorb(data)
-    }
+    
+    pub fn absorb(&mut self, data: &[u8]) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-    /// Squeeze output of the XOF into `dest`. This can be called multiple times.
-    pub fn squeeze(&mut self, dest: &mut [u8]) -> Result<(), UnknownCryptoError> {
-        self._state._squeeze(dest)
-    }
+    
+    pub fn squeeze(&mut self, dest: &mut [u8]) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 }
 
-// Testing public functions in the module.
 #[cfg(test)]
 mod public {
     use super::*;
@@ -191,8 +95,7 @@ mod public {
 
         #[quickcheck]
         #[cfg(feature = "safe_api")]
-        /// Related bug: https://github.com/orion-rs/orion/issues/46
-        /// Test different streaming state usage patterns.
+        
         fn prop_input_to_consistency(data: Vec<u8>) -> bool {
             let initial_state: Shake256 = Shake256::new();
 
@@ -216,7 +119,6 @@ mod public {
             hasher_a.absorb(&data).unwrap();
             hasher_b.write_all(&data).unwrap();
 
-            // Additionally make sure flush() is a no-op, which we expect.
             hasher_b.flush().unwrap();
             hasher_a._state.compare_state_to_other(&hasher_b._state);
 
@@ -225,7 +127,6 @@ mod public {
             hasher_a.squeeze(&mut hash_a).unwrap();
             hasher_b.squeeze(&mut hash_b).unwrap();
 
-            // Additionally make sure flush() is a no-op, which we expect.
             hasher_b.flush().unwrap();
             hasher_a._state.compare_state_to_other(&hasher_b._state);
 

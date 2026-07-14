@@ -1,24 +1,3 @@
-// MIT License
-
-// Copyright (c) 2025-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
 
 use super::fe::FieldElement;
 use core::ops::{Add, AddAssign, Mul, Sub};
@@ -26,51 +5,25 @@ use core::ops::{Index, IndexMut};
 #[cfg(feature = "zeroize")]
 use zeroize::Zeroize;
 
-fn sub_poly(p1: &[FieldElement; 256], p2: &[FieldElement; 256], ret: &mut [FieldElement; 256]) {
-    for idx in 0..256 {
-        ret[idx] = p1[idx] - p2[idx];
-    }
-}
+fn sub_poly(p1: &[FieldElement; 256], p2: &[FieldElement; 256], ret: &mut [FieldElement; 256]) { panic!("STUB: not implemented") }
 
-fn add_poly(p1: &[FieldElement; 256], p2: &[FieldElement; 256], ret: &mut [FieldElement; 256]) {
-    for idx in 0..256 {
-        ret[idx] = p1[idx] + p2[idx];
-    }
-}
+fn add_poly(p1: &[FieldElement; 256], p2: &[FieldElement; 256], ret: &mut [FieldElement; 256]) { panic!("STUB: not implemented") }
 
 #[derive(PartialEq, Debug, Clone, Copy)]
-/// Element in R_q.
-///
-/// Ring elements are the same as polynomials, which are the same as vectors
-/// of coefficients.
-///
-/// Adding and subtracting polynomials works the same way in NTT and NTT^{-1},
-/// it is however illegal to operate on two polynomials from different domains
-/// at the same time.
+
 pub struct RingElement {
     pub coefficients: [FieldElement; 256],
 }
 
 #[cfg(feature = "zeroize")]
 impl Zeroize for RingElement {
-    fn zeroize(&mut self) {
-        self.coefficients.iter_mut().zeroize();
-    }
+    fn zeroize(&mut self) { panic!("STUB: not implemented") }
 }
 
 impl RingElement {
-    pub fn zero() -> Self {
-        Self {
-            coefficients: [FieldElement::zero(); 256],
-        }
-    }
+    pub fn zero() -> Self { panic!("STUB: not implemented") }
 
-    /// NOTE: This should not be accessible by a user.
-    pub(crate) fn copy_from_ntt(ntt: &RingElementNTT) -> Self {
-        Self {
-            coefficients: ntt.coefficients,
-        }
-    }
+    pub(crate) fn copy_from_ntt(ntt: &RingElementNTT) -> Self { panic!("STUB: not implemented") }
 
     #[cfg(all(test, feature = "safe_api"))]
     pub(crate) fn random_element() -> Self {
@@ -92,139 +45,68 @@ impl RingElement {
 impl Index<usize> for RingElement {
     type Output = FieldElement;
 
-    fn index(&self, index: usize) -> &Self::Output {
-        debug_assert!(index <= 255);
-
-        &self.coefficients[index]
-    }
+    fn index(&self, index: usize) -> &Self::Output { panic!("STUB: not implemented") }
 }
 
 impl IndexMut<usize> for RingElement {
-    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        debug_assert!(index <= 255);
-        &mut self.coefficients[index]
-    }
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output { panic!("STUB: not implemented") }
 }
 
 impl Add for RingElement {
     type Output = Self;
 
-    fn add(self, other: Self) -> Self {
-        let mut ret_add = Self::zero();
-        add_poly(
-            &self.coefficients,
-            &other.coefficients,
-            &mut ret_add.coefficients,
-        );
-        ret_add
-    }
+    fn add(self, other: Self) -> Self { panic!("STUB: not implemented") }
 }
 
 impl Sub for RingElement {
     type Output = Self;
 
-    fn sub(self, other: Self) -> Self {
-        let mut ret_sub = Self::zero();
-        sub_poly(
-            &self.coefficients,
-            &other.coefficients,
-            &mut ret_sub.coefficients,
-        );
-        ret_sub
-    }
+    fn sub(self, other: Self) -> Self { panic!("STUB: not implemented") }
 }
 
 #[derive(PartialEq, Debug, Clone, Copy)]
-/// Element in T_q.
+
 pub struct RingElementNTT {
     pub coefficients: [FieldElement; 256],
 }
 
 #[cfg(feature = "zeroize")]
 impl Zeroize for RingElementNTT {
-    fn zeroize(&mut self) {
-        self.coefficients.iter_mut().zeroize();
-    }
+    fn zeroize(&mut self) { panic!("STUB: not implemented") }
 }
 
 impl RingElementNTT {
-    pub fn zero() -> Self {
-        Self {
-            coefficients: [FieldElement::zero(); 256],
-        }
-    }
+    pub fn zero() -> Self { panic!("STUB: not implemented") }
 
-    /// NOTE: This should not be accessible by a user.
-    pub(crate) fn copy_from_non_ntt(not_ntt: &RingElement) -> Self {
-        Self {
-            coefficients: not_ntt.coefficients,
-        }
-    }
+    pub(crate) fn copy_from_non_ntt(not_ntt: &RingElement) -> Self { panic!("STUB: not implemented") }
 
-    /// FIPS-203, Algorithm 12.
     pub fn base_case_multiply(
         a0: FieldElement,
         a1: FieldElement,
         b0: FieldElement,
         b1: FieldElement,
         gamma: FieldElement,
-    ) -> (FieldElement, FieldElement) {
-        let c0: FieldElement = a0 * b0 + a1 * b1 * gamma;
-        let c1: FieldElement = a0 * b1 + a1 * b0;
-
-        (c0, c1)
-    }
+    ) -> (FieldElement, FieldElement) { panic!("STUB: not implemented") }
 }
 
 impl Index<usize> for RingElementNTT {
     type Output = FieldElement;
 
-    fn index(&self, index: usize) -> &Self::Output {
-        debug_assert!(index <= 255);
-        &self.coefficients[index]
-    }
+    fn index(&self, index: usize) -> &Self::Output { panic!("STUB: not implemented") }
 }
 
 impl IndexMut<usize> for RingElementNTT {
-    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        debug_assert!(index <= 255);
-        &mut self.coefficients[index]
-    }
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output { panic!("STUB: not implemented") }
 }
 
 impl AddAssign for RingElementNTT {
-    fn add_assign(&mut self, other: Self) {
-        add_poly(
-            &self.coefficients.clone(),
-            &other.coefficients,
-            &mut self.coefficients,
-        );
-    }
+    fn add_assign(&mut self, other: Self) { panic!("STUB: not implemented") }
 }
 
 impl Mul for RingElementNTT {
     type Output = Self;
 
-    /// FIPS-203, Algorithm 11.
-    ///
-    /// self  = f_hat
-    /// other = g_hat
-    fn mul(self, other: Self) -> Self {
-        let mut h_hat = Self::zero();
-
-        for i in 0..128 {
-            let a0 = self.coefficients[2 * i];
-            let a1 = self.coefficients[2 * i + 1];
-            let b0 = other.coefficients[2 * i];
-            let b1 = other.coefficients[2 * i + 1];
-            let (c0, c1) = Self::base_case_multiply(a0, a1, b0, b1, FieldElement(GAMMA_ALL[i]));
-
-            h_hat[2 * i] = c0;
-            h_hat[2 * i + 1] = c1;
-        }
-
-        h_hat
-    }
+    fn mul(self, other: Self) -> Self { panic!("STUB: not implemented") }
 }
 
 #[allow(dead_code)]
@@ -241,7 +123,6 @@ pub const ZETA_ALL: [u32; 128] = [
     1026, 1143, 2150, 2775, 886, 1722, 1212, 1874, 1029, 2110, 2935, 885, 2154,
 ];
 
-/// ζ2BitRev7(i)+1
 pub const GAMMA_ALL: [u32; 128] = [
     17, 3312, 2761, 568, 583, 2746, 2649, 680, 1637, 1692, 723, 2606, 2288, 1041, 1100, 2229, 1409,
     1920, 2662, 667, 3281, 48, 233, 3096, 756, 2573, 2156, 1173, 3015, 314, 3050, 279, 1703, 1626,
@@ -253,60 +134,9 @@ pub const GAMMA_ALL: [u32; 128] = [
     1874, 1455, 1029, 2300, 2110, 1219, 2935, 394, 885, 2444, 2154, 1175,
 ];
 
-// FIPS-203, Algorithm 9.
-pub fn to_ntt(f: &RingElement) -> RingElementNTT {
-    let mut i = 1;
-    let mut len = 128;
-    let mut f_hat = RingElementNTT::copy_from_non_ntt(f);
+pub fn to_ntt(f: &RingElement) -> RingElementNTT { panic!("STUB: not implemented") }
 
-    while len >= 2 {
-        let mut start = 0;
-        while start < 256 {
-            let zeta = FieldElement::new(ZETA_ALL[i]);
-            i += 1;
-
-            for j in start..(start + len) {
-                let t: FieldElement = zeta * f_hat[j + len];
-                f_hat[j + len] = f_hat[j] - t;
-                f_hat[j] = f_hat[j] + t;
-            }
-            start += 2 * len;
-        }
-        len >>= 1; // Same as division by 2
-    }
-
-    f_hat
-}
-
-// FIPS-203, Algorithm 10.
-pub fn inverse_ntt(f_hat: &RingElementNTT) -> RingElement {
-    let mut f = RingElement::copy_from_ntt(f_hat);
-
-    let mut len = 2;
-    let mut i = 127;
-    while len <= 128 {
-        let mut start = 0;
-        while start < 256 {
-            let zeta = FieldElement::new(ZETA_ALL[i]);
-            i -= 1;
-
-            for j in start..(start + len) {
-                let t: FieldElement = f[j];
-                f[j] = t + f[j + len];
-                f[j + len] = zeta * (f[j + len] - t);
-            }
-
-            start += 2 * len;
-        }
-        len *= 2;
-    }
-
-    for fe in f.coefficients.iter_mut() {
-        *fe = *fe * FieldElement(3303);
-    }
-
-    f
-}
+pub fn inverse_ntt(f_hat: &RingElementNTT) -> RingElement { panic!("STUB: not implemented") }
 
 #[cfg(all(test, feature = "safe_api"))]
 mod test_ntt_transform {

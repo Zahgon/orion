@@ -1,102 +1,3 @@
-// MIT License
-
-// Copyright (c) 2020-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-
-//! # About:
-//! Argon2i version 1.3. This implementation is available with features `safe_api` and `alloc`.
-//!
-//! # Note:
-//! This implementation only supports a single thread/lane.
-//!
-//! # Parameters:
-//! - `expected`: The expected derived key.
-//! - `password`: Password.
-//! - `salt`: Salt value.
-//! - `iterations`: Iteration count.
-//! - `memory`: Memory size in kibibytes (KiB).
-//! - `secret`: Optional secret value used for hashing.
-//! - `ad`: Optional associated data used for hashing.
-//! - `dst_out`: Destination buffer for the derived key. The length of the
-//!   derived key is implied by the length of `dst_out`.
-//!
-//! # Errors:
-//! An error will be returned if:
-//! - The length of the `password` is greater than [`u32::MAX`].
-//! - The length of the `salt` is greater than [`u32::MAX`] or less than `8`.
-//! - The length of the `secret` is greater than [`u32::MAX`].
-//! - The length of the `ad` is greater than [`u32::MAX`].
-//! - The length of `dst_out` is greater than [`u32::MAX`] or less than `4`.
-//! - `iterations` is less than `1`.
-//! - `memory` is less than `8`.
-//! - The hashed password does not match the expected when verifying.
-//!
-//! # Panics:
-//! A panic will occur if:
-//!
-//! # Security:
-//! - Salts should always be generated using a CSPRNG.
-//!   [`secure_rand_bytes()`] can be used for this.
-//! - The minimum recommended length for a salt is `16` bytes.
-//! - The minimum recommended length for a hashed password is `16` bytes.
-//! - The minimum recommended iteration count is `3`.
-//! - Password hashes should always be compared in constant-time.
-//! - Please note that when verifying, a copy of the computed password hash is placed into
-//! `dst_out`. If the derived hash is considered sensitive and you want to provide defense
-//! in depth against an attacker reading your application's private memory, then you as
-//! the user are responsible for zeroing out this buffer (see the [`zeroize` crate]).
-//!
-//! The cost parameters were the recommended values at time of writing. Please be sure to also check
-//! [OWASP] for the latest recommended values.
-//!
-//! # Example:
-//! ```rust
-//! # #[cfg(feature = "safe_api")] {
-//! use orion::{hazardous::kdf::argon2i, util};
-//!
-//! let mut salt = [0u8; 16];
-//! util::secure_rand_bytes(&mut salt)?;
-//! let password = b"Secret password";
-//! let mut dst_out = [0u8; 64];
-//!
-//! argon2i::derive_key(password, &salt, 3, 1<<16, None, None, &mut dst_out)?;
-//!
-//! let expected_dk = dst_out;
-//!
-//! assert!(argon2i::verify(
-//!     &expected_dk,
-//!     password,
-//!     &salt,
-//!     3,
-//!     1<<16,
-//!     None,
-//!     None,
-//!     &mut dst_out
-//! )
-//! .is_ok());
-//! # }
-//! # Ok::<(), orion::errors::UnknownCryptoError>(())
-//! ```
-//! [`secure_rand_bytes()`]: crate::util::secure_rand_bytes
-//! [`zeroize` crate]: https://crates.io/crates/zeroize
-//! [OWASP]: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 
 use crate::errors::UnknownCryptoError;
 use crate::hazardous::hash::blake2::blake2b::Blake2b;
@@ -106,22 +7,16 @@ use crate::util::endianness::{load_u64_into_le, store_u64_into_le};
 #[cfg(feature = "zeroize")]
 use zeroize::Zeroize;
 
-/// The Argon2 version (0x13).
 pub const ARGON2_VERSION: u32 = 0x13;
 
-/// The Argon2 variant (i).
 pub const ARGON2_VARIANT: u32 = 1;
 
-/// The amount of segments per lane, as defined in the spec.
 const SEGMENTS_PER_LANE: usize = 4;
 
-/// The amount of lanes supported.
 pub(crate) const LANES: u32 = 1;
 
-/// The minimum amount of memory.
 pub(crate) const MIN_MEMORY: u32 = 8 * LANES;
 
-/// The minimum amount of iterations.
 pub(crate) const MIN_ITERATIONS: u32 = 1;
 
 const fn lower_mult_add(x: u64, y: u64) -> u64 {
@@ -132,17 +27,7 @@ const fn lower_mult_add(x: u64, y: u64) -> u64 {
     x.wrapping_add(y.wrapping_add(xy.wrapping_add(xy)))
 }
 
-/// BLAKE2 G with 64-bit multiplications.
-fn g(a: &mut u64, b: &mut u64, c: &mut u64, d: &mut u64) {
-    *a = lower_mult_add(*a, *b);
-    *d = (*d ^ *a).rotate_right(32);
-    *c = lower_mult_add(*c, *d);
-    *b = (*b ^ *c).rotate_right(24);
-    *a = lower_mult_add(*a, *b);
-    *d = (*d ^ *a).rotate_right(16);
-    *c = lower_mult_add(*c, *d);
-    *b = (*b ^ *c).rotate_right(63);
-}
+fn g(a: &mut u64, b: &mut u64, c: &mut u64, d: &mut u64) { panic!("STUB: not implemented") }
 
 #[allow(clippy::too_many_arguments)]
 fn permutation_p(
@@ -162,18 +47,8 @@ fn permutation_p(
     v13: &mut u64,
     v14: &mut u64,
     v15: &mut u64,
-) {
-    g(v0, v4, v8, v12);
-    g(v1, v5, v9, v13);
-    g(v2, v6, v10, v14);
-    g(v3, v7, v11, v15);
-    g(v0, v5, v10, v15);
-    g(v1, v6, v11, v12);
-    g(v2, v7, v8, v13);
-    g(v3, v4, v9, v14);
-}
+) { panic!("STUB: not implemented") }
 
-/// H0 as defined in the specification.
 fn initial_hash(
     hash_length: u32,
     memory_kib: u32,
@@ -182,134 +57,13 @@ fn initial_hash(
     s: &[u8],
     k: &[u8],
     x: &[u8],
-) -> Result<[u8; 72], UnknownCryptoError> {
-    // We save additional 8 bytes in H0 for when the first two blocks are processed,
-    // so that this may contain two little-endian integers.
-    let mut h0 = [0u8; 72];
-    let mut hasher = Blake2b::new(BLAKE2B_OUTSIZE)?;
+) -> Result<[u8; 72], UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    // Collect the first part to reduce times we update the hasher state.
-    h0[0..4].copy_from_slice(&LANES.to_le_bytes());
-    h0[4..8].copy_from_slice(&hash_length.to_le_bytes());
-    h0[8..12].copy_from_slice(&memory_kib.to_le_bytes());
-    h0[12..16].copy_from_slice(&passes.to_le_bytes());
-    h0[16..20].copy_from_slice(&ARGON2_VERSION.to_le_bytes());
-    h0[20..24].copy_from_slice(&ARGON2_VARIANT.to_le_bytes());
-    h0[24..28].copy_from_slice(&(p.len() as u32).to_le_bytes());
-
-    hasher.update(&h0[..28])?;
-    hasher.update(p)?;
-    hasher.update(&(s.len() as u32).to_le_bytes())?;
-    hasher.update(s)?;
-    hasher.update(&(k.len() as u32).to_le_bytes())?;
-    hasher.update(k)?;
-    hasher.update(&(x.len() as u32).to_le_bytes())?;
-    hasher.update(x)?;
-    h0[0..BLAKE2B_OUTSIZE].copy_from_slice(hasher.finalize()?.as_ref());
-
-    Ok(h0)
-}
-
-/// H' as defined in the specification.
-fn extended_hash(input: &[u8], dst: &mut [u8]) -> Result<(), UnknownCryptoError> {
-    if dst.is_empty() {
-        return Err(UnknownCryptoError);
-    }
-
-    let outlen = dst.len() as u32;
-
-    if dst.len() <= BLAKE2B_OUTSIZE {
-        let mut ctx = Blake2b::new(dst.len())?;
-        ctx.update(&outlen.to_le_bytes())?;
-        ctx.update(input)?;
-        dst.copy_from_slice(ctx.finalize()?.as_ref());
-    } else {
-        let mut ctx = Blake2b::new(BLAKE2B_OUTSIZE)?;
-        ctx.update(&outlen.to_le_bytes())?;
-        ctx.update(input)?;
-
-        let mut tmp = ctx.finalize()?;
-        dst[..BLAKE2B_OUTSIZE].copy_from_slice(tmp.as_ref());
-
-        let mut pos = BLAKE2B_OUTSIZE / 2;
-        let mut toproduce = dst.len() - BLAKE2B_OUTSIZE / 2;
-
-        while toproduce > BLAKE2B_OUTSIZE {
-            ctx.reset()?;
-            ctx.update(tmp.as_ref())?;
-            tmp = ctx.finalize()?;
-
-            dst[pos..(pos + BLAKE2B_OUTSIZE)].copy_from_slice(tmp.as_ref());
-            pos += BLAKE2B_OUTSIZE / 2;
-            toproduce -= BLAKE2B_OUTSIZE / 2;
-        }
-
-        ctx = Blake2b::new(toproduce)?;
-        ctx.update(tmp.as_ref())?;
-        tmp = ctx.finalize()?;
-        dst[pos..outlen as usize].copy_from_slice(&tmp.as_ref()[..toproduce]);
-    }
-
-    Ok(())
-}
+fn extended_hash(input: &[u8], dst: &mut [u8]) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
 #[rustfmt::skip]
-fn fill_block(w: &mut [u64; 128]) {
+fn fill_block(w: &mut [u64; 128]) { panic!("STUB: not implemented") }
 
-	let mut v0:  u64; let mut v1:  u64; let mut v2:  u64; let mut v3:  u64;
-	let mut v4:  u64; let mut v5:  u64; let mut v6:  u64; let mut v7:  u64;
-	let mut v8:  u64; let mut v9:  u64; let mut v10: u64; let mut v11: u64;
-	let mut v12: u64; let mut v13: u64; let mut v14: u64; let mut v15: u64;
-
-	let mut idx = 0;
-
-	// Operate on columns.
-	while idx < 128 {
-		v0  = w[idx      ]; v1  = w[idx +  1]; v2  = w[idx +  2]; v3  = w[idx +  3];
-		v4  = w[idx +   4]; v5  = w[idx +  5]; v6  = w[idx +  6]; v7  = w[idx +  7];
-		v8  = w[idx +   8]; v9  = w[idx +  9]; v10 = w[idx + 10]; v11 = w[idx + 11];
-		v12 = w[idx +  12]; v13 = w[idx + 13]; v14 = w[idx + 14]; v15 = w[idx + 15];
-
-		permutation_p(
-			&mut v0,  &mut v1,  &mut v2,  &mut v3,
-			&mut v4,  &mut v5,  &mut v6,  &mut v7,
-			&mut v8,  &mut v9,  &mut v10, &mut v11,
-			&mut v12, &mut v13, &mut v14, &mut v15
-		);
-
-		w[idx     ] =  v0; w[idx +  1] =  v1; w[idx +  2] =  v2; w[idx +  3] =  v3;
-		w[idx +  4] =  v4; w[idx +  5] =  v5; w[idx +  6] =  v6; w[idx +  7] =  v7;
-		w[idx +  8] =  v8; w[idx +  9] =  v9; w[idx + 10] = v10; w[idx + 11] = v11;
-		w[idx + 12] = v12; w[idx + 13] = v13; w[idx + 14] = v14; w[idx + 15] = v15;
-
-		idx += 16;
-	}
-
-	idx = 0;
-	// Operate on rows.
-	while idx < 16 {
-		v0  = w[idx     ]; v1  = w[idx +  1]; v2  = w[idx +  16]; v3  = w[idx +  17];
-		v4  = w[idx + 32]; v5  = w[idx + 33]; v6  = w[idx +  48]; v7  = w[idx +  49];
-		v8  = w[idx + 64]; v9  = w[idx + 65]; v10 = w[idx +  80]; v11 = w[idx +  81];
-		v12 = w[idx + 96]; v13 = w[idx + 97]; v14 = w[idx + 112]; v15 = w[idx + 113];
-
-		permutation_p(
-			&mut v0,  &mut v1,  &mut v2,  &mut v3,
-			&mut v4,  &mut v5,  &mut v6,  &mut v7,
-			&mut v8,  &mut v9,  &mut v10, &mut v11,
-			&mut v12, &mut v13, &mut v14, &mut v15
-		);
-
-		w[idx     ] =  v0; w[idx +  1] =  v1; w[idx +  16] =  v2; w[idx +  17] =  v3;
-		w[idx + 32] =  v4; w[idx + 33] =  v5; w[idx +  48] =  v6; w[idx +  49] =  v7;
-		w[idx + 64] =  v8; w[idx + 65] =  v9; w[idx +  80] = v10; w[idx +  81] = v11;
-		w[idx + 96] = v12; w[idx + 97] = v13; w[idx + 112] = v14; w[idx + 113] = v15;
-
-		idx += 2;
-	}
-}
-
-/// Data-independent indexing.
 struct Gidx {
     block: [u64; 128],
     addresses: [u64; 128],
@@ -318,87 +72,18 @@ struct Gidx {
 }
 
 impl Gidx {
-    fn new(blocks: u32, passes: u32, segment_length: u32) -> Self {
-        let mut block = [0u64; 128];
-        block[1] = 0u64; // Lane number, we only support one (0u64).
-        block[3] = u64::from(blocks);
-        block[4] = u64::from(passes);
-        block[5] = u64::from(ARGON2_VARIANT); // The Argon2i variant
+    fn new(blocks: u32, passes: u32, segment_length: u32) -> Self { panic!("STUB: not implemented") }
 
-        Self {
-            block,
-            addresses: [0u64; 128],
-            segment_length,
-            offset: 0,
-        }
-    }
+    fn init(&mut self, pass_n: u32, segment_n: u32, offset: u32, tmp_block: &mut [u64; 128]) { panic!("STUB: not implemented") }
 
-    fn init(&mut self, pass_n: u32, segment_n: u32, offset: u32, tmp_block: &mut [u64; 128]) {
-        self.block[0] = u64::from(pass_n);
-        self.block[2] = u64::from(segment_n);
-        self.block[6] = 0u64; // Counter
-        self.offset = offset;
+    fn next_addresses(&mut self, tmp_block: &mut [u64; 128]) { panic!("STUB: not implemented") }
 
-        self.next_addresses(tmp_block);
-
-        // The existing values in self.addresses are not read
-        // when generating a new address block. Therefore we
-        // do not have to zero it out.
-    }
-
-    fn next_addresses(&mut self, tmp_block: &mut [u64; 128]) {
-        self.block[6] += 1;
-        // G-two operation
-        tmp_block.copy_from_slice(&self.block);
-        fill_block(tmp_block);
-        xor_slices!(self.block, tmp_block);
-
-        self.addresses.copy_from_slice(tmp_block);
-        fill_block(&mut self.addresses);
-        xor_slices!(tmp_block, self.addresses);
-    }
-
-    fn get_next(&mut self, segment_idx: u32, tmp_block: &mut [u64; 128]) -> u32 {
-        // We get J1 and discard J2, as J2 is only relevant if we had more than
-        // a single lane.
-        let j1: u64 = self.addresses[self.offset as usize] & 0xFFFF_FFFFu64;
-        self.offset = (self.offset + 1) % 128; // Wrap-around on block length.
-        if self.offset == 0 {
-            self.next_addresses(tmp_block);
-        }
-
-        // The Argon2 specification for this version (1.3) does not conform
-        // to the official reference implementation. This implementation follows
-        // the reference implementation and ignores the specification where they
-        // disagree. See https://github.com/P-H-C/phc-winner-argon2/issues/183.
-
-        let n_blocks = self.block[3] as u32;
-        let pass_n = self.block[0] as u32;
-        let segment_n = self.block[2] as u32;
-
-        let ref_start_pos: u32 = if pass_n == 0 && segment_n == 0 {
-            segment_idx - 1
-        } else if pass_n == 0 {
-            segment_n * self.segment_length + segment_idx - 1
-        } else {
-            n_blocks - self.segment_length + segment_idx - 1
-        };
-
-        let mut ref_pos: u64 = (j1 * j1) >> 32;
-        ref_pos = (ref_start_pos as u64 * ref_pos) >> 32;
-        ref_pos = (ref_start_pos as u64 - 1) - ref_pos;
-
-        if pass_n == 0 || segment_n == 3 {
-            ref_pos as u32 % n_blocks
-        } else {
-            (self.segment_length * (segment_n + 1) + ref_pos as u32) % n_blocks
-        }
-    }
+    fn get_next(&mut self, segment_idx: u32, tmp_block: &mut [u64; 128]) -> u32 { panic!("STUB: not implemented") }
 }
 
 #[allow(clippy::too_many_arguments)]
 #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-/// Argon2i password hashing function as described in the [P-H-C specification](https://github.com/P-H-C/phc-winner-argon2/blob/master/argon2-specs.pdf).
+
 pub fn derive_key(
     password: &[u8],
     salt: &[u8],
@@ -407,135 +92,11 @@ pub fn derive_key(
     secret: Option<&[u8]>,
     ad: Option<&[u8]>,
     dst_out: &mut [u8],
-) -> Result<(), UnknownCryptoError> {
-    if password.len() > 0xFFFF_FFFF {
-        return Err(UnknownCryptoError);
-    }
-    if salt.len() > 0xFFFF_FFFF || salt.len() < 8 {
-        return Err(UnknownCryptoError);
-    }
-    if iterations < MIN_ITERATIONS {
-        return Err(UnknownCryptoError);
-    }
-    if memory < MIN_MEMORY {
-        return Err(UnknownCryptoError);
-    }
-
-    let k = match secret {
-        Some(n_val) => {
-            if n_val.len() > 0xFFFF_FFFF {
-                return Err(UnknownCryptoError);
-            }
-
-            n_val
-        }
-        None => &[0u8; 0],
-    };
-
-    let x = match ad {
-        Some(n_val) => {
-            if n_val.len() > 0xFFFF_FFFF {
-                return Err(UnknownCryptoError);
-            }
-
-            n_val
-        }
-        None => &[0u8; 0],
-    };
-
-    if dst_out.len() > 0xFFFF_FFFF || dst_out.len() < 4 {
-        return Err(UnknownCryptoError);
-    }
-
-    // Round down to 4 * p threads
-    let n_blocks = memory - (memory & 3);
-    // Divide by 4 (SEGMENTS_PER_LANE)
-    let segment_length = n_blocks >> 2;
-
-    let mut blocks = alloc::vec![[0u64; 128]; n_blocks as usize];
-
-    // Fill first two blocks
-    let mut h0 = initial_hash(
-        dst_out.len() as u32,
-        memory,
-        iterations,
-        password,
-        salt,
-        k,
-        x,
-    )?;
-    let mut tmp = [0u8; 1024];
-    debug_assert_eq!(h0.len(), ((size_of::<u32>() * 2) + BLAKE2B_OUTSIZE));
-    debug_assert!(
-        h0[BLAKE2B_OUTSIZE..(BLAKE2B_OUTSIZE + size_of::<u32>())] == [0u8; size_of::<u32>()]
-    ); // Block 0
-    debug_assert!(h0[BLAKE2B_OUTSIZE + size_of::<u32>()..] == [0u8; size_of::<u32>()]); // Lane
-
-    // H' into the first two blocks
-    extended_hash(&h0, &mut tmp)?;
-    load_u64_into_le(&tmp, &mut blocks[0]);
-    h0[BLAKE2B_OUTSIZE..(BLAKE2B_OUTSIZE + size_of::<u32>())].copy_from_slice(&1u32.to_le_bytes()); // Block 1
-    extended_hash(&h0, &mut tmp)?;
-    load_u64_into_le(&tmp, &mut blocks[1]);
-
-    let mut gidx = Gidx::new(n_blocks, iterations, segment_length);
-    let mut working_block = [0u64; 128];
-
-    for pass_n in 0..iterations as usize {
-        for segment_n in 0..SEGMENTS_PER_LANE {
-            let offset = match (pass_n, segment_n) {
-                (0, 0) => 2, // The first two blocks have already been processed
-                _ => 0,
-            };
-
-            gidx.init(pass_n as u32, segment_n as u32, offset, &mut working_block);
-
-            for segment_idx in offset..segment_length {
-                let reference_idx = gidx.get_next(segment_idx, &mut working_block);
-                let current_idx = segment_n as u32 * segment_length + segment_idx;
-                let previous_idx = if current_idx > 0 {
-                    current_idx - 1
-                } else {
-                    n_blocks - 1
-                };
-
-                let prev_b = blocks.get(previous_idx as usize).unwrap();
-                let ref_b = blocks.get(reference_idx as usize).unwrap();
-
-                // G-xor operation
-                for (el_tmp, (el_prev, el_ref)) in working_block
-                    .iter_mut()
-                    .zip(prev_b.iter().zip(ref_b.iter()))
-                {
-                    *el_tmp = el_prev ^ el_ref;
-                }
-                let cur_b = blocks.get_mut(current_idx as usize).unwrap();
-                xor_slices!(working_block, cur_b);
-                fill_block(&mut working_block);
-                xor_slices!(working_block, cur_b);
-            }
-        }
-    }
-
-    store_u64_into_le(blocks.get(n_blocks as usize - 1).unwrap(), &mut tmp);
-    extended_hash(&tmp, dst_out)?;
-
-    #[cfg(feature = "zeroize")]
-    {
-        working_block.zeroize();
-        tmp.zeroize();
-        h0.zeroize();
-        for block in blocks.iter_mut() {
-            block.zeroize();
-        }
-    }
-
-    Ok(())
-}
+) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
 #[allow(clippy::too_many_arguments)]
 #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-/// Verify Argon2i derived key in constant time.
+
 pub fn verify(
     expected: &[u8],
     password: &[u8],
@@ -545,12 +106,8 @@ pub fn verify(
     secret: Option<&[u8]>,
     ad: Option<&[u8]>,
     dst_out: &mut [u8],
-) -> Result<(), UnknownCryptoError> {
-    derive_key(password, salt, iterations, memory, secret, ad, dst_out)?;
-    util::secure_cmp(dst_out, expected)
-}
+) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-// Testing public functions in the module.
 #[cfg(test)]
 mod public {
     use super::*;
@@ -605,7 +162,7 @@ mod public {
 
         #[test]
         fn test_invalid_mem() {
-            // mem must be at least 8p, where p == threads (1)
+            
             let mut dst_out = [0u8; 32];
             assert!(derive_key(&[], &[0u8; 8], 1, 9, None, None, &mut dst_out).is_ok());
             assert!(derive_key(&[], &[0u8; 8], 1, 8, None, None, &mut dst_out).is_ok());
@@ -1014,7 +571,6 @@ mod public {
     }
 }
 
-// Testing private functions in the module.
 #[cfg(test)]
 mod private {
     use super::*;
@@ -1486,7 +1042,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -1574,7 +1130,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -1665,7 +1221,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -1756,7 +1312,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -1844,7 +1400,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -1934,7 +1490,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -2025,7 +1581,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -2116,7 +1672,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -2205,7 +1761,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -2295,7 +1851,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -2386,7 +1942,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),
@@ -2477,7 +2033,7 @@ mod private {
             ];
 
             for (idx, expected) in (offset..).zip(expected_ref_idx.iter()) {
-                // Mimic offset..segment_length runs with idx
+                
                 assert_eq!(
                     *expected,
                     gidx.get_next(idx, &mut tmp_block),

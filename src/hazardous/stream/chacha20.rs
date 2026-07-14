@@ -1,139 +1,29 @@
-// MIT License
 
-// Copyright (c) 2018-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-
-//! # Parameters:
-//! - `secret_key`: The secret key.
-//! - `nonce`: The nonce value.
-//! - `initial_counter`: The initial counter value. In most cases, this is `0`.
-//! - `ciphertext`: The encrypted data.
-//! - `plaintext`: The data to be encrypted.
-//! - `dst_out`: Destination array that will hold the ciphertext/plaintext after
-//!   encryption/decryption.
-//!
-//! `nonce`: "Counters and LFSRs are both acceptable ways of generating unique
-//! nonces, as is encrypting a counter using a block cipher with a 64-bit block
-//! size such as DES.  Note that it is not acceptable to use a truncation of a
-//! counter encrypted with block ciphers with 128-bit or 256-bit blocks,
-//! because such a truncation may repeat after a short time." See [RFC]
-//! for more information.
-//!
-//! `dst_out`: The output buffer may have a capacity greater than the input. If this is the case,
-//! only the first input length amount of bytes in `dst_out` are modified, while the rest remain untouched.
-//!
-//! # Errors:
-//! An error will be returned if:
-//! - The length of `dst_out` is less than `plaintext` or `ciphertext`.
-//! - `plaintext` or `ciphertext` is empty.
-//! - The `initial_counter` is high enough to cause a potential overflow.
-//!
-//! Even though `dst_out` is allowed to be of greater length than `plaintext`,
-//! the `ciphertext` produced by `chacha20`/`xchacha20` will always be of the
-//! same length as the `plaintext`.
-//!
-//! # Panics:
-//! A panic will occur if:
-//! - More than `2^32-1` keystream blocks are processed or more than `2^32-1 * 64`
-//!   bytes of data are processed.
-//!
-//! # Security:
-//! - It is critical for security that a given nonce is not re-used with a given
-//!   key. Should this happen, the security of all data that has been encrypted
-//!   with that given key is compromised.
-//! - Functions herein do not provide any data integrity. If you need
-//!   data integrity, which is nearly ***always the case***, you should use an
-//!   AEAD construction instead. See the [`aead`](super::aead) module for this.
-//! - Only a nonce for XChaCha20 is big enough to be randomly generated using a CSPRNG.
-//! - To securely generate a strong key, use [`SecretKey::generate()`].
-//!
-//! # Recommendation:
-//! - It is recommended to use [`XChaCha20Poly1305`] when possible.
-//!
-//! # Example:
-//! ```rust
-//! # #[cfg(feature = "safe_api")] {
-//! use orion::hazardous::stream::chacha20;
-//!
-//! let secret_key = chacha20::SecretKey::generate();
-//!
-//! // WARNING: This nonce is only meant for demonstration and should not
-//! // be repeated. Please read the security section.
-//! let nonce = chacha20::Nonce::from([0u8; 12]);
-//! let message = "Data to protect".as_bytes();
-//!
-//! // The length of this message is 15.
-//!
-//! let mut dst_out_pt = [0u8; 15];
-//! let mut dst_out_ct = [0u8; 15];
-//!
-//! chacha20::encrypt(&secret_key, &nonce, 0, message, &mut dst_out_ct)?;
-//!
-//! chacha20::decrypt(&secret_key, &nonce, 0, &dst_out_ct, &mut dst_out_pt)?;
-//!
-//! assert_eq!(dst_out_pt, message);
-//! # }
-//! # Ok::<(), orion::errors::UnknownCryptoError>(())
-//! ```
-//! [`SecretKey::generate()`]: chacha20::SecretKey::generate()
-//! [`XChaCha20Poly1305`]: super::aead::xchacha20poly1305
-//! [RFC]: https://tools.ietf.org/html/rfc8439
 use crate::errors::UnknownCryptoError;
 use crate::util::endianness::load_u32_le;
 use crate::util::u32x4::U32x4;
 #[cfg(feature = "zeroize")]
 use zeroize::Zeroize;
 
-/// The key size for ChaCha20.
 pub const CHACHA_KEYSIZE: usize = 32;
-/// The nonce size for IETF ChaCha20.
+
 pub const IETF_CHACHA_NONCESIZE: usize = 12;
-/// The blocksize which ChaCha20 operates on.
+
 pub(crate) const CHACHA_BLOCKSIZE: usize = 64;
-/// The size of the subkey that HChaCha20 returns.
+
 const HCHACHA_OUTSIZE: usize = 32;
-/// The nonce size for HChaCha20.
+
 pub(crate) const HCHACHA_NONCESIZE: usize = 16;
 
 construct_secret_key! {
-    /// A type to represent the `SecretKey` that Chacha20, XChaCha20, ChaCha20-Poly1305 and
-    /// XChaCha20-Poly1305 use.
-    ///
-    /// # Errors:
-    /// An error will be returned if:
-    /// - `slice` is not 32 bytes.
-    ///
-    /// # Panics:
-    /// A panic will occur if:
-    /// - Failure to generate random bytes securely.
+    
     (SecretKey, test_secret_key, CHACHA_KEYSIZE, CHACHA_KEYSIZE, CHACHA_KEYSIZE)
 }
 
 impl_from_trait!(SecretKey, CHACHA_KEYSIZE);
 
 construct_public! {
-    /// A type that represents a `Nonce` that ChaCha20 and ChaCha20-Poly1305 use.
-    ///
-    /// # Errors:
-    /// An error will be returned if:
-    /// - `slice` is not 12 bytes.
+    
     (Nonce, test_nonce, IETF_CHACHA_NONCESIZE, IETF_CHACHA_NONCESIZE)
 }
 
@@ -159,14 +49,12 @@ macro_rules! DOUBLE_ROUND {
     ($r0:expr, $r1:expr, $r2:expr, $r3:expr) => {
         ROUND!($r0, $r1, $r2, $r3);
 
-        // Shuffle
         $r1 = $r1.shl_1();
         $r2 = $r2.shl_2();
         $r3 = $r3.shl_3();
 
         ROUND!($r0, $r1, $r2, $r3);
 
-        // Unshuffle
         $r1 = $r1.shl_3();
         $r2 = $r2.shl_2();
         $r3 = $r3.shl_1();
@@ -180,243 +68,65 @@ pub(crate) struct ChaCha20 {
 
 #[cfg(feature = "zeroize")]
 impl Drop for ChaCha20 {
-    fn drop(&mut self) {
-        self.state.iter_mut().zeroize();
-    }
+    fn drop(&mut self) { panic!("STUB: not implemented") }
 }
 
 impl ChaCha20 {
     #[allow(clippy::unreadable_literal)]
-    /// Initialize either a ChaCha or HChaCha state with a `secret_key` and
-    /// `nonce`.
-    pub(crate) fn new(sk: &[u8], n: &[u8], is_ietf: bool) -> Result<Self, UnknownCryptoError> {
-        debug_assert_eq!(sk.len(), CHACHA_KEYSIZE);
-        if (n.len() != IETF_CHACHA_NONCESIZE) && is_ietf {
-            return Err(UnknownCryptoError);
-        }
-        if (n.len() != HCHACHA_NONCESIZE) && !is_ietf {
-            return Err(UnknownCryptoError);
-        }
+    
+    pub(crate) fn new(sk: &[u8], n: &[u8], is_ietf: bool) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
-        // Row 0 with constants.
-        let r0 = U32x4(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574);
+    pub(crate) fn next_produceable(&self) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-        // Row 1 and 2 with secret key.
-        let r1 = U32x4(
-            load_u32_le(&sk[0..4]),
-            load_u32_le(&sk[4..8]),
-            load_u32_le(&sk[8..12]),
-            load_u32_le(&sk[12..16]),
-        );
-
-        let r2 = U32x4(
-            load_u32_le(&sk[16..20]),
-            load_u32_le(&sk[20..24]),
-            load_u32_le(&sk[24..28]),
-            load_u32_le(&sk[28..32]),
-        );
-
-        // Row 3 with counter and nonce if IETF,
-        // but only nonce if HChaCha20.
-        let r3 = if is_ietf {
-            U32x4(
-                0, // Default counter
-                load_u32_le(&n[0..4]),
-                load_u32_le(&n[4..8]),
-                load_u32_le(&n[8..12]),
-            )
-        } else {
-            U32x4(
-                load_u32_le(&n[0..4]),
-                load_u32_le(&n[4..8]),
-                load_u32_le(&n[8..12]),
-                load_u32_le(&n[12..16]),
-            )
-        };
-
-        Ok(Self {
-            state: [r0, r1, r2, r3],
-            internal_counter: 0,
-            is_ietf,
-        })
-    }
-
-    /// Check that we can produce one more keystream block, given the current state.
-    ///
-    /// If the internal counter would overflow, we return an error.
-    pub(crate) fn next_produceable(&self) -> Result<(), UnknownCryptoError> {
-        if self.internal_counter.checked_add(1).is_none() {
-            Err(UnknownCryptoError)
-        } else {
-            Ok(())
-        }
-    }
-
-    /// Process the next keystream and copy into destination array.
-    pub(crate) fn keystream_block(&mut self, block_counter: u32, inplace: &mut [u8]) {
-        debug_assert!(if self.is_ietf {
-            inplace.len() == CHACHA_BLOCKSIZE
-        } else {
-            inplace.len() == HCHACHA_OUTSIZE
-        });
-
-        if self.is_ietf {
-            self.state[3].0 = block_counter;
-        }
-
-        // If this panics, max amount of keystream blocks
-        // have been retrieved.
-        self.internal_counter = self.internal_counter.checked_add(1).unwrap();
-
-        let mut wr0 = self.state[0];
-        let mut wr1 = self.state[1];
-        let mut wr2 = self.state[2];
-        let mut wr3 = self.state[3];
-
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-        DOUBLE_ROUND!(wr0, wr1, wr2, wr3);
-
-        let mut iter = inplace.chunks_exact_mut(16);
-
-        if self.is_ietf {
-            wr0 = wr0.wrapping_add(self.state[0]);
-            wr1 = wr1.wrapping_add(self.state[1]);
-            wr2 = wr2.wrapping_add(self.state[2]);
-            wr3 = wr3.wrapping_add(self.state[3]);
-
-            wr0.store_into_le(iter.next().unwrap());
-            wr1.store_into_le(iter.next().unwrap());
-            wr2.store_into_le(iter.next().unwrap());
-            wr3.store_into_le(iter.next().unwrap());
-        } else {
-            wr0.store_into_le(iter.next().unwrap());
-            wr3.store_into_le(iter.next().unwrap());
-        }
-    }
+    pub(crate) fn keystream_block(&mut self, block_counter: u32, inplace: &mut [u8]) { panic!("STUB: not implemented") }
 }
 
-/// XOR keystream into destination array using a temporary buffer for each keystream block.
 pub(crate) fn xor_keystream(
     ctx: &mut ChaCha20,
     initial_counter: u32,
     tmp_block: &mut [u8],
     bytes: &mut [u8],
-) -> Result<(), UnknownCryptoError> {
-    debug_assert_eq!(tmp_block.len(), CHACHA_BLOCKSIZE);
-    if bytes.is_empty() {
-        return Err(UnknownCryptoError);
-    }
+) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    for (ctr, out_block) in bytes.chunks_mut(CHACHA_BLOCKSIZE).enumerate() {
-        match initial_counter.checked_add(ctr as u32) {
-            Some(counter) => {
-                ctx.keystream_block(counter, tmp_block);
-                xor_slices!(tmp_block, out_block);
-            }
-            None => return Err(UnknownCryptoError),
-        }
-    }
-
-    Ok(())
-}
-
-/// In-place IETF ChaCha20 encryption as specified in the [RFC 8439](https://tools.ietf.org/html/rfc8439).
 pub(crate) fn encrypt_in_place(
     secret_key: &SecretKey,
     nonce: &Nonce,
     initial_counter: u32,
     bytes: &mut [u8],
-) -> Result<(), UnknownCryptoError> {
-    if bytes.is_empty() {
-        return Err(UnknownCryptoError);
-    }
-
-    let mut ctx = ChaCha20::new(secret_key.unprotected_as_bytes(), nonce.as_ref(), true)?;
-    let mut keystream_block = zeroize_wrap!([0u8; CHACHA_BLOCKSIZE]);
-    xor_keystream(&mut ctx, initial_counter, keystream_block.as_mut(), bytes)
-}
+) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
 #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-/// IETF ChaCha20 encryption as specified in the [RFC 8439](https://tools.ietf.org/html/rfc8439).
+
 pub fn encrypt(
     secret_key: &SecretKey,
     nonce: &Nonce,
     initial_counter: u32,
     plaintext: &[u8],
     dst_out: &mut [u8],
-) -> Result<(), UnknownCryptoError> {
-    if dst_out.len() < plaintext.len() {
-        return Err(UnknownCryptoError);
-    }
-    if plaintext.is_empty() {
-        return Err(UnknownCryptoError);
-    }
-
-    let mut ctx = ChaCha20::new(secret_key.unprotected_as_bytes(), nonce.as_ref(), true)?;
-    let mut keystream_block = zeroize_wrap!([0u8; CHACHA_BLOCKSIZE]);
-
-    for (ctr, (p_block, c_block)) in plaintext
-        .chunks(CHACHA_BLOCKSIZE)
-        .zip(dst_out.chunks_mut(CHACHA_BLOCKSIZE))
-        .enumerate()
-    {
-        match initial_counter.checked_add(ctr as u32) {
-            Some(counter) => {
-                // See https://github.com/orion-rs/orion/issues/308
-                ctx.next_produceable()?;
-
-                ctx.keystream_block(counter, keystream_block.as_mut());
-                xor_slices!(p_block, keystream_block.as_mut());
-                c_block[..p_block.len()]
-                    .copy_from_slice(&keystream_block.as_ref()[..p_block.len()]);
-            }
-            None => return Err(UnknownCryptoError),
-        }
-    }
-
-    Ok(())
-}
+) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
 #[must_use = "SECURITY WARNING: Ignoring a Result can have real security implications."]
-/// IETF ChaCha20 decryption as specified in the [RFC 8439](https://tools.ietf.org/html/rfc8439).
+
 pub fn decrypt(
     secret_key: &SecretKey,
     nonce: &Nonce,
     initial_counter: u32,
     ciphertext: &[u8],
     dst_out: &mut [u8],
-) -> Result<(), UnknownCryptoError> {
-    encrypt(secret_key, nonce, initial_counter, ciphertext, dst_out)
-}
+) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-/// HChaCha20 as specified in the [draft-RFC](https://github.com/bikeshedders/xchacha-rfc/blob/master).
 pub(super) fn hchacha20(
     secret_key: &SecretKey,
     nonce: &[u8],
-) -> Result<[u8; HCHACHA_OUTSIZE], UnknownCryptoError> {
-    let mut chacha_state = ChaCha20::new(secret_key.unprotected_as_bytes(), nonce, false)?;
-    let mut keystream_block = [0u8; HCHACHA_OUTSIZE];
-    chacha_state.keystream_block(0, &mut keystream_block);
+) -> Result<[u8; HCHACHA_OUTSIZE], UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    Ok(keystream_block)
-}
-
-// Testing public functions in the module.
 #[cfg(test)]
 mod public {
     use super::*;
 
     #[cfg(feature = "safe_api")]
     #[test]
-    // See https://github.com/orion-rs/orion/issues/308
+    
     fn test_plaintext_left_in_dst_out() {
         let k = SecretKey::generate();
         let n = Nonce::from_slice(&[0u8; 12]).unwrap();
@@ -439,7 +149,7 @@ mod public {
 
         let mut tmp_block = [0u8; CHACHA_BLOCKSIZE];
         let mut bytes = [12u8; CHACHA_BLOCKSIZE * 2];
-        // Should return error on processing of second block.
+        
         assert!(xor_keystream(&mut chacha_state, u32::MAX, &mut tmp_block, &mut bytes).is_err());
     }
 
@@ -473,7 +183,6 @@ mod public {
         }
     }
 
-    // hex crate uses Vec<u8>, so we need std.
     mod test_hchacha20 {
         use super::*;
 
@@ -518,10 +227,6 @@ mod public {
 
             assert_eq!(&actual, &decode(output_expected).unwrap()[..]);
         }
-
-        // Testing against Monocypher-generated test vectors
-        // https://github.com/LoupVaillant/Monocypher/tree/master/tests/gen
-        // Pulled at commit: https://github.com/LoupVaillant/Monocypher/commit/39b164a5bf715d1a62689203b059144df76d98e2
 
         #[test]
         fn test_case_0() {
@@ -926,7 +631,6 @@ mod public {
     }
 }
 
-// Testing private functions in the module.
 #[cfg(test)]
 mod private {
     use super::*;
@@ -961,8 +665,7 @@ mod private {
 
         #[quickcheck]
         #[cfg(feature = "safe_api")]
-        // Always fail to initialize state while the nonce is not
-        // the correct length. If it is correct length, never panic.
+        
         fn prop_test_nonce_length_hchacha(nonce: Vec<u8>) -> bool {
             if nonce.len() == HCHACHA_NONCESIZE {
                 ChaCha20::new(&[0u8; CHACHA_KEYSIZE], &nonce, false).is_ok()
@@ -1113,12 +816,10 @@ mod private {
     }
 }
 
-// Testing any test vectors that aren't put into library's /tests folder.
 #[cfg(test)]
 mod test_vectors {
     use super::*;
 
-    // NOTE: These PartialEq implementation should only be available in testing.
     #[cfg(test)]
     impl PartialEq for U32x4 {
         fn eq(&self, other: &Self) -> bool {
@@ -1126,7 +827,6 @@ mod test_vectors {
         }
     }
 
-    // Convenience function for testing.
     fn init(key: &[u8], nonce: &[u8]) -> Result<ChaCha20, UnknownCryptoError> {
         ChaCha20::new(key, nonce, true)
     }
@@ -1154,9 +854,9 @@ mod test_vectors {
             U32x4(0x13121110, 0x17161514, 0x1b1a1918, 0x1f1e1d1c),
             U32x4(0x00000001, 0x09000000, 0x4a000000, 0x00000000),
         ];
-        // Test initial key-setup
+        
         let mut state = init(&key, &nonce).unwrap();
-        // Set block counter
+        
         state.state[3].0 = 1;
         assert!(state.state[..] == expected_init[..]);
 
@@ -1301,14 +1001,14 @@ mod test_vectors {
         let nonce = [
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x4a, 0x00, 0x00, 0x00, 0x00,
         ];
-        // First block setup expected
+        
         let first_state = [
             U32x4(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574),
             U32x4(0x03020100, 0x07060504, 0x0b0a0908, 0x0f0e0d0c),
             U32x4(0x13121110, 0x17161514, 0x1b1a1918, 0x1f1e1d1c),
             U32x4(0x00000001, 0x00000000, 0x4a000000, 0x00000000),
         ];
-        // Second block setup expected
+        
         let second_state = [
             U32x4(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574),
             U32x4(0x03020100, 0x07060504, 0x0b0a0908, 0x0f0e0d0c),
@@ -1316,7 +1016,6 @@ mod test_vectors {
             U32x4(0x00000002, 0x00000000, 0x4a000000, 0x00000000),
         ];
 
-        // Expected keystream
         let expected_keystream = [
             0x22, 0x4f, 0x51, 0xf3, 0x40, 0x1b, 0xd9, 0xe1, 0x2f, 0xde, 0x27, 0x6f, 0xb8, 0x63,
             0x1d, 0xed, 0x8c, 0x13, 0x1f, 0x82, 0x3d, 0x2c, 0x06, 0xe2, 0x7e, 0x4f, 0xca, 0xec,

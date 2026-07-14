@@ -1,32 +1,8 @@
-// MIT License
 
-// Copyright (c) 2020-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-
-/// SHA256 as specified in the [FIPS PUB 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
 pub mod sha256;
 
-/// SHA384 as specified in the [FIPS PUB 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
 pub mod sha384;
 
-/// SHA512 as specified in the [FIPS PUB 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
 pub mod sha512;
 
 pub(crate) mod sha2_core {
@@ -47,7 +23,6 @@ pub(crate) mod sha2_core {
     #[cfg(not(feature = "zeroize"))]
     impl<T> MaybeZeroize for T {}
 
-    /// Word used within the SHA2 internal state.
     pub(crate) trait Word:
         Sized
         + BitOr<Output = Self>
@@ -92,20 +67,11 @@ pub(crate) mod sha2_core {
         fn less_than_or_equal(&self, rhs: Self) -> bool;
     }
 
-    /// Trait to define a specific SHA2 variant.
     pub(crate) trait Variant<W: Word, const N_CONSTS: usize>: Clone {
-        /// The constants as defined in FIPS 180-4.
+        
         const K: [W; N_CONSTS];
 
-        /// The initial hash value H(0) as defined in FIPS 180-4.
         const H0: [W; 8];
-
-        // Because it's currently not possible to use type parameters
-        // in const expressions (see #![feature(const_evaluatable_checked)]),
-        // we can't have this trait define the blocksize or output size
-        // of the hash function, since array-sizes are defined by these.
-        // This can be accomplished once full const-generics support lands,
-        // and should remove the need for the const parameters in the state struct.
 
         fn big_sigma_0(x: W) -> W;
 
@@ -116,18 +82,12 @@ pub(crate) mod sha2_core {
         fn small_sigma_1(x: W) -> W;
     }
 
-    /// The Ch function as specified in FIPS 180-4 section 4.1.3.
-    fn ch<W: Word>(x: W, y: W, z: W) -> W {
-        z ^ (x & (y ^ z))
-    }
+    fn ch<W: Word>(x: W, y: W, z: W) -> W { panic!("STUB: not implemented") }
 
-    /// The Maj function as specified in FIPS 180-4 section 4.1.3.
-    fn maj<W: Word>(x: W, y: W, z: W) -> W {
-        (x & y) | (z & (x | y))
-    }
+    fn maj<W: Word>(x: W, y: W, z: W) -> W { panic!("STUB: not implemented") }
 
     #[derive(Clone)]
-    /// Core SHA2 state.
+    
     pub(crate) struct State<
         W,
         T,
@@ -156,13 +116,7 @@ pub(crate) mod sha2_core {
             const N_CONSTS: usize,
         > Drop for State<W, T, BLOCKSIZE, OUTSIZE, N_CONSTS>
     {
-        fn drop(&mut self) {
-            self.working_state.iter_mut().zeroize();
-            self.buffer.iter_mut().zeroize();
-            self.message_len.iter_mut().zeroize();
-            self.leftover.zeroize();
-            self.is_finalized.zeroize();
-        }
+        fn drop(&mut self) { panic!("STUB: not implemented") }
     }
 
     impl<
@@ -173,14 +127,7 @@ pub(crate) mod sha2_core {
             const N_CONSTS: usize,
         > Debug for State<W, T, BLOCKSIZE, OUTSIZE, N_CONSTS>
     {
-        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-            write!(
-                f,
-                "State {{ working_state: [***OMITTED***], buffer: [***OMITTED***], leftover: {:?}, \
-             message_len: {:?}, is_finalized: {:?} }}",
-                self.leftover, self.message_len, self.is_finalized
-            )
-        }
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result { panic!("STUB: not implemented") }
     }
 
     impl<
@@ -191,32 +138,12 @@ pub(crate) mod sha2_core {
             const N_CONSTS: usize,
         > State<W, T, BLOCKSIZE, OUTSIZE, N_CONSTS>
     {
-        /// Increment the message length during processing of data.
-        pub(crate) fn increment_mlen(&mut self, length: &W) {
-            #[cfg(any(debug_assertions, test))]
-            debug_assert!(length.less_than_or_equal(W::MAX / W::from(8)));
-
-            // Length in bits
-            let len: W = match length.checked_mul(W::from(8)) {
-                Some(bitlen) => bitlen,
-                // Should be impossible for a user to trigger, because update() processes
-                // in SHA(256/384/512)_BLOCKSIZE chunks.
-                None => unreachable!(),
-            };
-
-            let (res, was_overflow) = self.message_len[1].overflowing_add(len);
-            self.message_len[1] = res;
-
-            if was_overflow {
-                // If this panics, then size limit is reached.
-                self.message_len[0] = self.message_len[0].checked_add(W::one()).unwrap();
-            }
-        }
+        
+        pub(crate) fn increment_mlen(&mut self, length: &W) { panic!("STUB: not implemented") }
 
         #[allow(clippy::many_single_char_names)]
         #[allow(clippy::too_many_arguments)]
-        /// Message compression adopted from [mbed
-        /// TLS](https://github.com/ARMmbed/mbedtls/blob/master/library/sha512.c).
+        
         pub(crate) fn compress(
             a: W,
             b: W,
@@ -228,185 +155,23 @@ pub(crate) mod sha2_core {
             h: &mut W,
             x: W,
             ki: W,
-        ) {
-            let temp1 = h
-                .wrapping_add(T::big_sigma_1(e))
-                .wrapping_add(ch(e, f, g))
-                .wrapping_add(ki)
-                .wrapping_add(x);
-
-            let temp2 = T::big_sigma_0(a).wrapping_add(maj(a, b, c));
-
-            *d = d.wrapping_add(temp1);
-            *h = temp1.wrapping_add(temp2);
-        }
+        ) { panic!("STUB: not implemented") }
 
         #[rustfmt::skip]
         #[allow(clippy::many_single_char_names)]
-        /// Process data in `self.buffer` or optionally `data`.
-        pub(crate) fn process(&mut self, data: Option<&[u8]>) {
-            let mut w = [W::default(); N_CONSTS];
-            // If `data.is_none()` then we want to process leftover data within `self.buffer`.
-            match data {
-                Some(bytes) => {
-                    debug_assert_eq!(bytes.len(), BLOCKSIZE);
-                    W::from_be_bytes(bytes, &mut w[..16]);
-                }
-                None => W::from_be_bytes(&self.buffer, &mut w[..16]),
-            }
+        
+        pub(crate) fn process(&mut self, data: Option<&[u8]>) { panic!("STUB: not implemented") }
 
-            for t in 16..T::K.len() {
-                w[t] = T::small_sigma_1(w[t - 2])
-                    .wrapping_add(w[t - 7])
-                    .wrapping_add(T::small_sigma_0(w[t - 15]))
-                    .wrapping_add(w[t - 16]);
-            }
+        pub(crate) fn _new() -> Self { panic!("STUB: not implemented") }
 
-            let mut a = self.working_state[0];
-            let mut b = self.working_state[1];
-            let mut c = self.working_state[2];
-            let mut d = self.working_state[3];
-            let mut e = self.working_state[4];
-            let mut f = self.working_state[5];
-            let mut g = self.working_state[6];
-            let mut h = self.working_state[7];
+        pub(crate) fn _reset(&mut self) { panic!("STUB: not implemented") }
 
-            let mut t = 0;
-            while t < T::K.len() {
-                Self::compress(a, b, c, &mut d, e, f, g, &mut h, w[t], T::K[t]); t += 1;
-                Self::compress(h, a, b, &mut c, d, e, f, &mut g, w[t], T::K[t]); t += 1;
-                Self::compress(g, h, a, &mut b, c, d, e, &mut f, w[t], T::K[t]); t += 1;
-                Self::compress(f, g, h, &mut a, b, c, d, &mut e, w[t], T::K[t]); t += 1;
-                Self::compress(e, f, g, &mut h, a, b, c, &mut d, w[t], T::K[t]); t += 1;
-                Self::compress(d, e, f, &mut g, h, a, b, &mut c, w[t], T::K[t]); t += 1;
-                Self::compress(c, d, e, &mut f, g, h, a, &mut b, w[t], T::K[t]); t += 1;
-                Self::compress(b, c, d, &mut e, f, g, h, &mut a, w[t], T::K[t]); t += 1;
-            }
+        pub(crate) fn _update(&mut self, data: &[u8]) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-            self.working_state[0] = self.working_state[0].wrapping_add(a);
-            self.working_state[1] = self.working_state[1].wrapping_add(b);
-            self.working_state[2] = self.working_state[2].wrapping_add(c);
-            self.working_state[3] = self.working_state[3].wrapping_add(d);
-            self.working_state[4] = self.working_state[4].wrapping_add(e);
-            self.working_state[5] = self.working_state[5].wrapping_add(f);
-            self.working_state[6] = self.working_state[6].wrapping_add(g);
-            self.working_state[7] = self.working_state[7].wrapping_add(h);
-        }
-
-        /// Initialize a new state.
-        pub(crate) fn _new() -> Self {
-            Self {
-                _variant: PhantomData::<T>,
-                working_state: T::H0,
-                buffer: [0u8; BLOCKSIZE],
-                leftover: 0,
-                message_len: [W::default(); 2],
-                is_finalized: false,
-            }
-        }
-
-        /// Reset to `new()` state.
-        pub(crate) fn _reset(&mut self) {
-            self.working_state = T::H0;
-            self.buffer = [0u8; BLOCKSIZE];
-            self.leftover = 0;
-            self.message_len = [W::default(); 2];
-            self.is_finalized = false;
-        }
-
-        /// Update state with `data`. This can be called multiple times.
-        pub(crate) fn _update(&mut self, data: &[u8]) -> Result<(), UnknownCryptoError> {
-            if self.is_finalized {
-                return Err(UnknownCryptoError);
-            }
-            if data.is_empty() {
-                return Ok(());
-            }
-
-            let mut bytes = data;
-
-            if self.leftover != 0 {
-                debug_assert!(self.leftover <= BLOCKSIZE);
-
-                let mut want = BLOCKSIZE - self.leftover;
-                if want > bytes.len() {
-                    want = bytes.len();
-                }
-
-                for (idx, itm) in bytes.iter().enumerate().take(want) {
-                    self.buffer[self.leftover + idx] = *itm;
-                }
-
-                bytes = &bytes[want..];
-                self.leftover += want;
-                self.increment_mlen(&W::from(want));
-
-                if self.leftover < BLOCKSIZE {
-                    return Ok(());
-                }
-
-                self.process(None);
-                self.leftover = 0;
-            }
-
-            while bytes.len() >= BLOCKSIZE {
-                self.process(Some(bytes[..BLOCKSIZE].as_ref()));
-                self.increment_mlen(&W::from(BLOCKSIZE));
-                bytes = &bytes[BLOCKSIZE..];
-            }
-
-            if !bytes.is_empty() {
-                debug_assert_eq!(self.leftover, 0);
-                self.buffer[..bytes.len()].copy_from_slice(bytes);
-                self.leftover = bytes.len();
-                self.increment_mlen(&W::from(bytes.len()));
-            }
-
-            Ok(())
-        }
-
-        /// Finalize the hash and put the final digest into `dest`.
-        pub(crate) fn _finalize(&mut self, dest: &mut [u8]) -> Result<(), UnknownCryptoError> {
-            // NOTE: We need to support less than OUTSIZE in HKDF through HMAC.
-            // debug_assert_eq!(dest.len(), OUTSIZE);
-            if self.is_finalized {
-                return Err(UnknownCryptoError);
-            }
-
-            self.is_finalized = true;
-            // self.leftover should not be greater than SHA(256/384/512)_BLOCKSIZE
-            // as that would have been processed in the update call
-            debug_assert!(self.leftover < BLOCKSIZE);
-            self.buffer[self.leftover] = 0x80;
-            self.leftover += 1;
-
-            for itm in self.buffer.iter_mut().skip(self.leftover) {
-                *itm = 0;
-            }
-
-            let lenpad = W::size_of();
-            // Check for available space for length padding
-            if (BLOCKSIZE - self.leftover) < lenpad * 2 {
-                self.process(None);
-                for itm in self.buffer.iter_mut().take(self.leftover) {
-                    *itm = 0;
-                }
-            }
-
-            self.message_len[0]
-                .as_be(&mut self.buffer[BLOCKSIZE - (lenpad * 2)..BLOCKSIZE - lenpad]);
-            self.message_len[1].as_be(&mut self.buffer[BLOCKSIZE - lenpad..BLOCKSIZE]);
-            self.process(None);
-
-            let to_use = OUTSIZE / W::size_of();
-            W::as_be_bytes(&self.working_state[..to_use], &mut dest[..OUTSIZE]);
-
-            Ok(())
-        }
+        pub(crate) fn _finalize(&mut self, dest: &mut [u8]) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
         #[cfg(test)]
-        /// Compare two Sha2 state objects to check if their fields
-        /// are the same.
+        
         pub(crate) fn compare_state_to_other(&self, other: &Self) {
             for idx in 0..8 {
                 assert_eq!(self.working_state[idx], other.working_state[idx]);
@@ -431,63 +196,45 @@ pub(crate) mod w32 {
 
     #[cfg(feature = "zeroize")]
     impl Zeroize for WordU32 {
-        fn zeroize(&mut self) {
-            self.0.zeroize();
-        }
+        fn zeroize(&mut self) { panic!("STUB: not implemented") }
     }
 
     impl BitOr for WordU32 {
         type Output = Self;
 
-        fn bitor(self, rhs: Self) -> Self::Output {
-            Self(self.0 | rhs.0)
-        }
+        fn bitor(self, rhs: Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl BitAnd for WordU32 {
         type Output = Self;
 
-        fn bitand(self, rhs: Self) -> Self::Output {
-            Self(self.0 & rhs.0)
-        }
+        fn bitand(self, rhs: Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl BitXor for WordU32 {
         type Output = Self;
 
-        fn bitxor(self, rhs: Self) -> Self::Output {
-            Self(self.0 ^ rhs.0)
-        }
+        fn bitxor(self, rhs: Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl From<usize> for WordU32 {
-        fn from(value: usize) -> Self {
-            // NOTE: Should never panic
-            Self(u32::try_from(value).unwrap())
-        }
+        fn from(value: usize) -> Self { panic!("STUB: not implemented") }
     }
 
     impl From<u32> for WordU32 {
-        fn from(value: u32) -> Self {
-            Self(value)
-        }
+        fn from(value: u32) -> Self { panic!("STUB: not implemented") }
     }
 
     impl Div<Self> for WordU32 {
         type Output = Self;
 
-        fn div(self, rhs: Self) -> Self::Output {
-            Self(self.0 / rhs.0)
-        }
+        fn div(self, rhs: Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl Shr<WordU32> for WordU32 {
         type Output = Self;
 
-        fn shr(self, Self(rhs): Self) -> Self::Output {
-            let Self(lhs) = self;
-            Self(lhs >> rhs)
-        }
+        fn shr(self, Self(rhs): Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl super::sha2_core::Word for WordU32 {
@@ -495,73 +242,40 @@ pub(crate) mod w32 {
         const MAX: Self = Self(u32::MAX);
 
         #[inline]
-        fn wrapping_add(&self, rhs: Self) -> Self {
-            Self(self.0.wrapping_add(rhs.0))
-        }
+        fn wrapping_add(&self, rhs: Self) -> Self { panic!("STUB: not implemented") }
 
         #[inline]
-        fn overflowing_add(&self, rhs: Self) -> (Self, bool) {
-            let (res, did_overflow) = self.0.overflowing_add(rhs.0);
-
-            (Self(res), did_overflow)
-        }
+        fn overflowing_add(&self, rhs: Self) -> (Self, bool) { panic!("STUB: not implemented") }
 
         #[inline]
-        fn checked_add(&self, rhs: Self) -> Option<Self> {
-            self.0.checked_add(rhs.0).map(Self)
-        }
+        fn checked_add(&self, rhs: Self) -> Option<Self> { panic!("STUB: not implemented") }
 
         #[inline]
-        fn checked_mul(&self, rhs: Self) -> Option<Self> {
-            self.0.checked_mul(rhs.0).map(Self)
-        }
+        fn checked_mul(&self, rhs: Self) -> Option<Self> { panic!("STUB: not implemented") }
 
         #[inline]
-        fn rotate_right(&self, rhs: u32) -> Self {
-            Self(self.0.rotate_right(rhs))
-        }
+        fn rotate_right(&self, rhs: u32) -> Self { panic!("STUB: not implemented") }
 
         #[inline]
-        fn one() -> Self {
-            Self(1u32)
-        }
+        fn one() -> Self { panic!("STUB: not implemented") }
 
         #[inline]
-        fn size_of() -> usize {
-            size_of::<u32>()
-        }
+        fn size_of() -> usize { panic!("STUB: not implemented") }
 
         #[inline]
-        fn as_be(&self, dest: &mut [u8]) {
-            debug_assert_eq!(dest.len(), Self::size_of());
-            dest.copy_from_slice(&self.0.to_be_bytes());
-        }
+        fn as_be(&self, dest: &mut [u8]) { panic!("STUB: not implemented") }
 
         #[inline]
-        fn from_be(src: &[u8]) -> Self {
-            Self(u32::from_be_bytes(src.try_into().unwrap()))
-        }
+        fn from_be(src: &[u8]) -> Self { panic!("STUB: not implemented") }
 
         #[inline]
-        fn as_be_bytes(src: &[Self], dest: &mut [u8]) {
-            debug_assert_eq!(dest.len(), src.len() * Self::size_of());
-            for (src_elem, dst_chunk) in src.iter().zip(dest.chunks_exact_mut(Self::size_of())) {
-                src_elem.as_be(dst_chunk);
-            }
-        }
+        fn as_be_bytes(src: &[Self], dest: &mut [u8]) { panic!("STUB: not implemented") }
 
         #[inline]
-        fn from_be_bytes(src: &[u8], dest: &mut [Self]) {
-            debug_assert_eq!(dest.len(), src.len() / Self::size_of());
-            for (src_chunk, dst_elem) in src.chunks_exact(Self::size_of()).zip(dest.iter_mut()) {
-                *dst_elem = Self::from_be(src_chunk);
-            }
-        }
+        fn from_be_bytes(src: &[u8], dest: &mut [Self]) { panic!("STUB: not implemented") }
 
         #[cfg(any(debug_assertions, test))]
-        fn less_than_or_equal(&self, rhs: Self) -> bool {
-            self.0 <= rhs.0
-        }
+        fn less_than_or_equal(&self, rhs: Self) -> bool { panic!("STUB: not implemented") }
     }
 }
 
@@ -576,63 +290,45 @@ pub(crate) mod w64 {
 
     #[cfg(feature = "zeroize")]
     impl Zeroize for WordU64 {
-        fn zeroize(&mut self) {
-            self.0.zeroize();
-        }
+        fn zeroize(&mut self) { panic!("STUB: not implemented") }
     }
 
     impl BitOr for WordU64 {
         type Output = Self;
 
-        fn bitor(self, rhs: Self) -> Self::Output {
-            Self(self.0 | rhs.0)
-        }
+        fn bitor(self, rhs: Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl BitAnd for WordU64 {
         type Output = Self;
 
-        fn bitand(self, rhs: Self) -> Self::Output {
-            Self(self.0 & rhs.0)
-        }
+        fn bitand(self, rhs: Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl BitXor for WordU64 {
         type Output = Self;
 
-        fn bitxor(self, rhs: Self) -> Self::Output {
-            Self(self.0 ^ rhs.0)
-        }
+        fn bitxor(self, rhs: Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl From<usize> for WordU64 {
-        fn from(value: usize) -> Self {
-            // NOTE: Should never panic
-            Self(u64::try_from(value).unwrap())
-        }
+        fn from(value: usize) -> Self { panic!("STUB: not implemented") }
     }
 
     impl From<u64> for WordU64 {
-        fn from(value: u64) -> Self {
-            Self(value)
-        }
+        fn from(value: u64) -> Self { panic!("STUB: not implemented") }
     }
 
     impl Div<Self> for WordU64 {
         type Output = Self;
 
-        fn div(self, rhs: Self) -> Self::Output {
-            Self(self.0 / rhs.0)
-        }
+        fn div(self, rhs: Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl Shr<WordU64> for WordU64 {
         type Output = Self;
 
-        fn shr(self, Self(rhs): Self) -> Self::Output {
-            let Self(lhs) = self;
-            Self(lhs >> rhs)
-        }
+        fn shr(self, Self(rhs): Self) -> Self::Output { panic!("STUB: not implemented") }
     }
 
     impl super::sha2_core::Word for WordU64 {
@@ -640,73 +336,40 @@ pub(crate) mod w64 {
         const MAX: Self = Self(u64::MAX);
 
         #[inline]
-        fn wrapping_add(&self, rhs: Self) -> Self {
-            Self(self.0.wrapping_add(rhs.0))
-        }
+        fn wrapping_add(&self, rhs: Self) -> Self { panic!("STUB: not implemented") }
 
         #[inline]
-        fn overflowing_add(&self, rhs: Self) -> (Self, bool) {
-            let (res, did_overflow) = self.0.overflowing_add(rhs.0);
-
-            (Self(res), did_overflow)
-        }
+        fn overflowing_add(&self, rhs: Self) -> (Self, bool) { panic!("STUB: not implemented") }
 
         #[inline]
-        fn checked_add(&self, rhs: Self) -> Option<Self> {
-            self.0.checked_add(rhs.0).map(Self)
-        }
+        fn checked_add(&self, rhs: Self) -> Option<Self> { panic!("STUB: not implemented") }
 
         #[inline]
-        fn checked_mul(&self, rhs: Self) -> Option<Self> {
-            self.0.checked_mul(rhs.0).map(Self)
-        }
+        fn checked_mul(&self, rhs: Self) -> Option<Self> { panic!("STUB: not implemented") }
 
         #[inline]
-        fn rotate_right(&self, rhs: u32) -> Self {
-            Self(self.0.rotate_right(rhs))
-        }
+        fn rotate_right(&self, rhs: u32) -> Self { panic!("STUB: not implemented") }
 
         #[inline]
-        fn one() -> Self {
-            Self(1u64)
-        }
+        fn one() -> Self { panic!("STUB: not implemented") }
 
         #[inline]
-        fn size_of() -> usize {
-            size_of::<u64>()
-        }
+        fn size_of() -> usize { panic!("STUB: not implemented") }
 
         #[inline]
-        fn as_be(&self, dest: &mut [u8]) {
-            debug_assert_eq!(dest.len(), Self::size_of());
-            dest.copy_from_slice(&self.0.to_be_bytes());
-        }
+        fn as_be(&self, dest: &mut [u8]) { panic!("STUB: not implemented") }
 
         #[inline]
-        fn from_be(src: &[u8]) -> Self {
-            Self(u64::from_be_bytes(src.try_into().unwrap()))
-        }
+        fn from_be(src: &[u8]) -> Self { panic!("STUB: not implemented") }
 
         #[inline]
-        fn as_be_bytes(src: &[Self], dest: &mut [u8]) {
-            debug_assert_eq!(dest.len(), src.len() * Self::size_of());
-            for (src_elem, dst_chunk) in src.iter().zip(dest.chunks_exact_mut(Self::size_of())) {
-                src_elem.as_be(dst_chunk);
-            }
-        }
+        fn as_be_bytes(src: &[Self], dest: &mut [u8]) { panic!("STUB: not implemented") }
 
         #[inline]
-        fn from_be_bytes(src: &[u8], dest: &mut [Self]) {
-            debug_assert_eq!(dest.len(), src.len() / Self::size_of());
-            for (src_chunk, dst_elem) in src.chunks_exact(Self::size_of()).zip(dest.iter_mut()) {
-                *dst_elem = Self::from_be(src_chunk);
-            }
-        }
+        fn from_be_bytes(src: &[u8], dest: &mut [Self]) { panic!("STUB: not implemented") }
 
         #[cfg(any(debug_assertions, test))]
-        fn less_than_or_equal(&self, rhs: Self) -> bool {
-            self.0 <= rhs.0
-        }
+        fn less_than_or_equal(&self, rhs: Self) -> bool { panic!("STUB: not implemented") }
     }
 }
 
@@ -719,9 +382,7 @@ mod test_word {
     #[test]
     #[should_panic]
     #[cfg(target_pointer_width = "64")]
-    // We can only test this on 64-bit platforms.
-    // On 32-bit platforms, due to the on-by-default #[deny(arithmetic_overflow)]
-    // this won't compile because of `(u32::MAX as usize) + 1)`, not the from call.
+    
     fn w32_panic_on_above_from() {
         let _ = WordU32::from((u32::MAX as usize) + 1);
     }
@@ -910,7 +571,7 @@ mod test_word {
         #[quickcheck]
         #[rustfmt::skip]
         fn equiv_from(n: u32, m: u64) -> bool {
-            // Implicitly assume there's no panic
+            
             if WordU32::from(n).0 != n { return false; }
             if WordU64::from(m).0 != m { return false; }
 
@@ -920,26 +581,25 @@ mod test_word {
         #[quickcheck]
         #[rustfmt::skip]
         fn equiv_ops(n1: u32, n2: u32, m1: u64, m2: u64) -> bool {
-            // WordU32
+            
             let w32n1 = WordU32::from(n1);
             let w32n2 = WordU32::from(n2);
 
             if (w32n1 | w32n2).0 != n1 | n2  { return false; }
             if (w32n1 & w32n2).0 != n1 & n2  { return false; }
             if (w32n1 ^ w32n2).0 != n1 ^ n2  { return false; }
-            // Test only specific values used with Shr (in sigma functions)
+            
             if (w32n1 >> WordU32::from(10usize)).0 != n1 >> 10 { return false; }
             if (w32n1 >> WordU32::from(3usize)).0 != n1 >> 3  { return false; }
             if w32n2.0 != 0 && ((w32n1 / w32n2).0 != n1 / n2) { return false }
 
-            // WordU64
             let w64m1 = WordU64::from(m1);
             let w64m2 = WordU64::from(m2);
 
             if (w64m1 | w64m2).0 != m1 | m2  { return false; }
             if (w64m1 & w64m2).0 != m1 & m2  { return false; }
             if (w64m1 ^ w64m2).0 != m1 ^ m2  { return false; }
-            // Test only specific values used with Shr (in sigma functions)
+            
             if (w64m1 >> WordU64::from(7usize)).0 != m1 >> 7 { return false; }
             if (w64m1 >> WordU64::from(6usize)).0 != m1 >> 6 { return false; }
             if w64m2.0 != 0 && ((w64m1 / w64m2).0 != m1 / m2) { return false }
@@ -1048,7 +708,6 @@ mod test_word {
             if dest32 != n.to_be_bytes() { return false; }
             if dest64 != m.to_be_bytes() { return false; }
 
-
             if w32n.0 != u32::from_be_bytes(dest32) { return false; }
             if w64m.0 != u64::from_be_bytes(dest64) { return false; }
 
@@ -1058,7 +717,7 @@ mod test_word {
         #[cfg(debug_assertions)]
         #[quickcheck]
         #[rustfmt::skip]
-        /// Word::less_than_or_equal() is only used for debug_assertions.
+        
         fn equiv_less_than_or_equal(n1: u32, n2: u32, m1: u64, m2: u64) -> bool {
             let w32n1 = WordU32::from(n1);
             let w32n2 = WordU32::from(n2);

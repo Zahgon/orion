@@ -1,24 +1,3 @@
-// MIT License
-
-// Copyright (c) 2025-2026 The orion Developers
-
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
 
 use crate::errors::UnknownCryptoError;
 use crate::hazardous::aead::chacha20poly1305;
@@ -30,58 +9,26 @@ use crate::hazardous::kem::x25519_hkdf_sha256;
 
 #[allow(non_camel_case_types)]
 #[cfg_attr(test, derive(Clone))]
-/// HPKE suite: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and ChaCha20Poly1305.
-///
-/// # Note about serialized private keys for this suite
-/// RFC 9180 defines the format of X25519 serialized private keys as the clamped version. According to the standard,
-/// (de)serializing from/to a private key requires clamping input/output. This implementation adheres to this requirement,
-/// and as such, calling [`unprotected_as_bytes()`] on the private key used with this suite will return its clamped version.
-///
-/// The original RFC 9180 test vectors for this suite do on the contrary not include this clamping, so if someone were to compare
-/// or otherwise use the output of [`unprotected_as_bytes()`], and expect it to be equal that of other implementations, it might not be.
-/// This does not affect interoperability in any other way, meaning HPKE data encrypted with Orion will still decrypt successfully with different
-/// HPKE implementations.
-///
-/// The test-vector issues have been reported: <https://www.rfc-editor.org/errata/eid7121>, <https://github.com/cfrg/draft-irtf-cfrg-hpke/issues/255>
-///
-/// [`unprotected_as_bytes()`]: crate::hazardous::kem::x25519_hkdf_sha256::PrivateKey::unprotected_as_bytes
+
 pub struct DHKEM_X25519_SHA256_CHACHA20 {
     key: [u8; 32],
     base_nonce: [u8; 12],
-    ctr: u64, // "sequence number"
+    ctr: u64, 
     exporter_secret: [u8; 32],
 }
 
 impl PartialEq<DHKEM_X25519_SHA256_CHACHA20> for DHKEM_X25519_SHA256_CHACHA20 {
-    fn eq(&self, other: &DHKEM_X25519_SHA256_CHACHA20) -> bool {
-        use subtle::ConstantTimeEq;
-
-        (self.key.ct_eq(&other.key)
-            & self.base_nonce.ct_eq(&other.base_nonce)
-            & self.ctr.ct_eq(&other.ctr)
-            & self.exporter_secret.ct_eq(&other.exporter_secret))
-        .into()
-    }
+    fn eq(&self, other: &DHKEM_X25519_SHA256_CHACHA20) -> bool { panic!("STUB: not implemented") }
 }
 
 impl Eq for DHKEM_X25519_SHA256_CHACHA20 {}
 
 impl core::fmt::Debug for DHKEM_X25519_SHA256_CHACHA20 {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{} key: {{***OMITTED***}}, base_nonce: {:?}, ctr: {:?}, exporter_secret: {{***OMITTED***}}",
-            stringify!(DHKEM_X25519_SHA256_CHACHA20), &self.base_nonce, self.ctr)
-    }
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result { panic!("STUB: not implemented") }
 }
 
 impl Drop for DHKEM_X25519_SHA256_CHACHA20 {
-    fn drop(&mut self) {
-        #[cfg(feature = "zeroize")]
-        {
-            use zeroize::Zeroize;
-            self.key.iter_mut().zeroize();
-            self.exporter_secret.iter_mut().zeroize();
-        }
-    }
+    fn drop(&mut self) { panic!("STUB: not implemented") }
 }
 
 impl Base for DHKEM_X25519_SHA256_CHACHA20 {}
@@ -90,89 +37,41 @@ impl Auth for DHKEM_X25519_SHA256_CHACHA20 {}
 impl AuthPsk for DHKEM_X25519_SHA256_CHACHA20 {}
 
 const fn key_schedule_ctx_size<const NK: usize>() -> usize {
-    // Two hashes and one mode id
+    
     (NK * 2) + 1
 }
 
 impl DHKEM_X25519_SHA256_CHACHA20 {
-    /// Size of the HPKE suite KEM ciphertext/encapsulated key.
-    pub const KEM_CT_SIZE: usize = 32; // Equivalent to X25519 public key.
+    
+    pub const KEM_CT_SIZE: usize = 32; 
 
-    /// Size of the HPKE suite KEM shared secret.
-    pub const KEM_SS_SIZE: usize = 32; // Equivalent to X25519 public key.
+    pub const KEM_SS_SIZE: usize = 32; 
 
-    /// Version identifier for this HPKE scheme.
     pub const VERSION_ID: &[u8; 7] = b"HPKE-v1";
 
-    /// HPKE ID for this HPKE scheme.
     pub const HPKE_ID: &[u8; 4] = b"HPKE";
 
-    /// KEM ID for this HPKE scheme's KEM (in LE bytes).
     pub const KEM_ID: [u8; 2] = 0x0020u16.to_be_bytes();
 
-    /// KDF ID for this HPKE scheme's KDF (in LE bytes).
     pub const KDF_ID: [u8; 2] = 0x0001u16.to_be_bytes();
 
-    /// AEAD ID for this HPKE scheme's AEAD (in LE bytes).
     pub const AEAD_ID: [u8; 2] = 0x0003u16.to_be_bytes();
 
-    /// The maximum length of `export` secret that may be requested.
     pub const EXPORT_SECRET_MAXLEN: usize = (255 * Self::NH);
 
-    /// Nonce size for this suite's AEAD (<https://www.rfc-editor.org/rfc/rfc9180.html#section-7.3>).
     pub const NN: usize = 12;
 
-    /// Output size for this suite's KDF (<https://www.rfc-editor.org/rfc/rfc9180.html#section-7.2>).
     pub const NH: usize = 32;
 
-    fn compute_nonce(&self) -> chacha20poly1305::Nonce {
-        // "Implementations MAY use a sequence number that is shorter than the nonce length (padding on the left with zero),
-        // but MUST raise an error if the sequence number overflows." https://www.rfc-editor.org/rfc/rfc9180.html#section-5.2
+    fn compute_nonce(&self) -> chacha20poly1305::Nonce { panic!("STUB: not implemented") }
 
-        let mut n = [0u8; crate::hazardous::stream::chacha20::IETF_CHACHA_NONCESIZE];
-        n[4..12].copy_from_slice(&self.ctr.to_be_bytes());
-        xor_slices!(self.base_nonce, n);
+    fn would_overflow(&self) -> bool { panic!("STUB: not implemented") }
 
-        chacha20poly1305::Nonce::from(n)
-    }
+    fn increment_seq(&mut self) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    fn would_overflow(&self) -> bool {
-        self.ctr.checked_add(1).is_none()
-    }
+    fn check_psk_length(psk: &[u8], psk_id: &[u8]) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-    fn increment_seq(&mut self) -> Result<(), UnknownCryptoError> {
-        if let Some(next_seq) = self.ctr.checked_add(1) {
-            self.ctr = next_seq;
-        } else {
-            return Err(UnknownCryptoError);
-        }
-
-        if self.ctr as u128 >= ((1u128 << (8u128 * Self::NN as u128)) - 1) {
-            // unreachable: Internal u64 counter should have overflowed before this counter has!
-            return Err(UnknownCryptoError);
-        }
-
-        Ok(())
-    }
-
-    /// Minimum length: <https://www.rfc-editor.org/rfc/rfc9180.html#section-5.1.4>
-    /// Maximum length: <https://www.rfc-editor.org/rfc/rfc9180.html#section-7.2.1>
-    fn check_psk_length(psk: &[u8], psk_id: &[u8]) -> Result<(), UnknownCryptoError> {
-        if psk.len() < 32 {
-            return Err(UnknownCryptoError);
-        }
-        Self::check_input_max_lengths(psk)?;
-        Self::check_input_max_lengths(psk_id)
-    }
-
-    /// Maximum length: <https://www.rfc-editor.org/rfc/rfc9180.html#section-7.2.1>
-    fn check_input_max_lengths(input: &[u8]) -> Result<(), UnknownCryptoError> {
-        if input.len() > 64 {
-            return Err(UnknownCryptoError);
-        }
-
-        Ok(())
-    }
+    fn check_input_max_lengths(input: &[u8]) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 }
 
 impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
@@ -185,54 +84,14 @@ impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
         label: &[u8],
         ikm: &[u8],
         out: &mut [u8],
-    ) -> Result<(), UnknownCryptoError> {
-        debug_assert_eq!(out.len(), SHA256_OUTSIZE);
-
-        // The `suite_id` is [b"HPKE" || KEM_ID || KDF_ID || AEAD_ID].
-        let prk = hkdf::sha256::extract_with_parts(
-            salt,
-            &[
-                Self::VERSION_ID,
-                b"HPKE",
-                &Self::KEM_ID,
-                &Self::KDF_ID,
-                &Self::AEAD_ID,
-                label,
-                ikm,
-            ],
-        )?;
-
-        out[..SHA256_OUTSIZE].copy_from_slice(prk.unprotected_as_bytes());
-
-        Ok(())
-    }
+    ) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn labeled_expand(
         prk: &[u8],
         label: &[u8],
         info: &[u8],
         out: &mut [u8],
-    ) -> Result<(), UnknownCryptoError> {
-        let l: u16 = out.len().try_into().map_err(|_| UnknownCryptoError)?;
-
-        // The `suite_id` is [b"HPKE" || KEM_ID || KDF_ID || AEAD_ID].
-        hkdf::sha256::expand_with_parts(
-            prk,
-            Some(&[
-                &l.to_be_bytes(),
-                Self::VERSION_ID,
-                b"HPKE",
-                &Self::KEM_ID,
-                &Self::KDF_ID,
-                &Self::AEAD_ID,
-                label,
-                info,
-            ]),
-            out,
-        )?;
-
-        Ok(())
-    }
+    ) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn key_schedule(
         mode: &HpkeMode,
@@ -240,93 +99,25 @@ impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
         info: &[u8],
         psk: &[u8],
         psk_id: &[u8],
-    ) -> Result<Self, UnknownCryptoError> {
-        mode.verify_psk_inputs(psk, psk_id)?;
-
-        // NOTE: We hardcode NK here, is this an approach we want to keep?
-        // key_schedule_context: [ mode || psk_id_hash || info_hash ]
-        let mut key_schedule_context = zeroize_wrap!([0u8; key_schedule_ctx_size::<32>()]);
-        key_schedule_context[0] = mode.mode_id();
-        Self::labeled_extract(
-            b"",
-            b"psk_id_hash",
-            psk_id,
-            &mut key_schedule_context[1..33],
-        )?;
-        Self::labeled_extract(b"", b"info_hash", info, &mut key_schedule_context[33..65])?;
-
-        let mut secret = zeroize_wrap!([0u8; 32]);
-        Self::labeled_extract(shared_secret, b"secret", psk, secret.as_mut())?;
-
-        let mut key = zeroize_wrap!([0u8; 32]);
-
-        Self::labeled_expand(
-            secret.as_ref(),
-            b"key",
-            key_schedule_context.as_ref(),
-            key.as_mut(),
-        )?;
-
-        let mut base_nonce = [0u8; 12];
-        Self::labeled_expand(
-            secret.as_ref(),
-            b"base_nonce",
-            key_schedule_context.as_ref(),
-            &mut base_nonce,
-        )?;
-
-        let mut exporter_secret = zeroize_wrap!([0u8; 32]);
-        Self::labeled_expand(
-            secret.as_ref(),
-            b"exp",
-            key_schedule_context.as_ref(),
-            exporter_secret.as_mut_slice(),
-        )?;
-
-        Ok(Self {
-            key: key.as_ref().try_into().expect("unreachable"),
-            base_nonce,
-            ctr: 0,
-            exporter_secret: exporter_secret.as_ref().try_into().expect("unreachable"),
-        })
-    }
+    ) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[cfg(feature = "safe_api")]
     fn setup_base_sender(
         pubkey_r: &Self::PublicKey,
         info: &[u8],
-    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> {
-        Self::check_input_max_lengths(info)?;
-
-        let (ss, enc) = x25519_hkdf_sha256::DhKem::encap(pubkey_r)?;
-        let ctx = Self::key_schedule(&HpkeMode::Base, ss.unprotected_as_bytes(), info, &[], &[])?;
-
-        Ok((ctx, enc))
-    }
+    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn setup_base_sender_deterministic(
         pubkey_r: &Self::PublicKey,
         info: &[u8],
         secret_ephemeral: Self::PrivateKey,
-    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> {
-        Self::check_input_max_lengths(info)?;
-
-        let (ss, enc) = x25519_hkdf_sha256::DhKem::encap_deterministic(pubkey_r, secret_ephemeral)?;
-        let ctx = Self::key_schedule(&HpkeMode::Base, ss.unprotected_as_bytes(), info, &[], &[])?;
-
-        Ok((ctx, enc))
-    }
+    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn setup_base_recipient(
         enc: &Self::EncapsulatedKey,
         secret_key_r: &Self::PrivateKey,
         info: &[u8],
-    ) -> Result<Self, UnknownCryptoError> {
-        Self::check_input_max_lengths(info)?;
-
-        let ss = x25519_hkdf_sha256::DhKem::decap(enc, secret_key_r)?;
-        Self::key_schedule(&HpkeMode::Base, ss.unprotected_as_bytes(), info, &[], &[])
-    }
+    ) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[cfg(feature = "safe_api")]
     fn setup_psk_sender(
@@ -334,15 +125,7 @@ impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
         info: &[u8],
         psk: &[u8],
         psk_id: &[u8],
-    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> {
-        Self::check_psk_length(psk, psk_id)?;
-        Self::check_input_max_lengths(info)?;
-
-        let (ss, enc) = x25519_hkdf_sha256::DhKem::encap(pubkey_r)?;
-        let ctx = Self::key_schedule(&HpkeMode::Psk, ss.unprotected_as_bytes(), info, psk, psk_id)?;
-
-        Ok((ctx, enc))
-    }
+    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn setup_psk_sender_deterministic(
         pubkey_r: &Self::PublicKey,
@@ -350,15 +133,7 @@ impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
         psk: &[u8],
         psk_id: &[u8],
         secret_ephemeral: Self::PrivateKey,
-    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> {
-        Self::check_psk_length(psk, psk_id)?;
-        Self::check_input_max_lengths(info)?;
-
-        let (ss, enc) = x25519_hkdf_sha256::DhKem::encap_deterministic(pubkey_r, secret_ephemeral)?;
-        let ctx = Self::key_schedule(&HpkeMode::Psk, ss.unprotected_as_bytes(), info, psk, psk_id)?;
-
-        Ok((ctx, enc))
-    }
+    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn setup_psk_recipient(
         enc: &Self::EncapsulatedKey,
@@ -366,57 +141,28 @@ impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
         info: &[u8],
         psk: &[u8],
         psk_id: &[u8],
-    ) -> Result<Self, UnknownCryptoError> {
-        Self::check_psk_length(psk, psk_id)?;
-        Self::check_input_max_lengths(info)?;
-
-        let ss = x25519_hkdf_sha256::DhKem::decap(enc, secret_key_r)?;
-        Self::key_schedule(&HpkeMode::Psk, ss.unprotected_as_bytes(), info, psk, psk_id)
-    }
+    ) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[cfg(feature = "safe_api")]
     fn setup_auth_sender(
         pubkey_r: &Self::PublicKey,
         info: &[u8],
         secrety_key_s: &Self::PrivateKey,
-    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> {
-        Self::check_input_max_lengths(info)?;
-
-        let (ss, enc) = x25519_hkdf_sha256::DhKem::auth_encap(pubkey_r, secrety_key_s)?;
-        let ctx = Self::key_schedule(&HpkeMode::Auth, ss.unprotected_as_bytes(), info, &[], &[])?;
-
-        Ok((ctx, enc))
-    }
+    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn setup_auth_sender_deterministic(
         pubkey_r: &Self::PublicKey,
         info: &[u8],
         secrety_key_s: &Self::PrivateKey,
         secret_ephemeral: Self::PrivateKey,
-    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> {
-        Self::check_input_max_lengths(info)?;
-
-        let (ss, enc) = x25519_hkdf_sha256::DhKem::auth_encap_deterministic(
-            pubkey_r,
-            secrety_key_s,
-            secret_ephemeral,
-        )?;
-        let ctx = Self::key_schedule(&HpkeMode::Auth, ss.unprotected_as_bytes(), info, &[], &[])?;
-
-        Ok((ctx, enc))
-    }
+    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn setup_auth_recipient(
         enc: &Self::EncapsulatedKey,
         secret_key_r: &Self::PrivateKey,
         info: &[u8],
         pubkey_s: &Self::PublicKey,
-    ) -> Result<Self, UnknownCryptoError> {
-        Self::check_input_max_lengths(info)?;
-
-        let ss = x25519_hkdf_sha256::DhKem::auth_decap(enc, secret_key_r, pubkey_s)?;
-        Self::key_schedule(&HpkeMode::Auth, ss.unprotected_as_bytes(), info, &[], &[])
-    }
+    ) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     #[cfg(feature = "safe_api")]
     fn setup_authpsk_sender(
@@ -425,21 +171,7 @@ impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
         psk: &[u8],
         psk_id: &[u8],
         secrety_key_s: &Self::PrivateKey,
-    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> {
-        Self::check_psk_length(psk, psk_id)?;
-        Self::check_input_max_lengths(info)?;
-
-        let (ss, enc) = x25519_hkdf_sha256::DhKem::auth_encap(pubkey_r, secrety_key_s)?;
-        let ctx = Self::key_schedule(
-            &HpkeMode::AuthPsk,
-            ss.unprotected_as_bytes(),
-            info,
-            psk,
-            psk_id,
-        )?;
-
-        Ok((ctx, enc))
-    }
+    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn setup_authpsk_sender_deterministic(
         pubkey_r: &Self::PublicKey,
@@ -448,25 +180,7 @@ impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
         psk_id: &[u8],
         secrety_key_s: &Self::PrivateKey,
         secret_ephemeral: Self::PrivateKey,
-    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> {
-        Self::check_psk_length(psk, psk_id)?;
-        Self::check_input_max_lengths(info)?;
-
-        let (ss, enc) = x25519_hkdf_sha256::DhKem::auth_encap_deterministic(
-            pubkey_r,
-            secrety_key_s,
-            secret_ephemeral,
-        )?;
-        let ctx = Self::key_schedule(
-            &HpkeMode::AuthPsk,
-            ss.unprotected_as_bytes(),
-            info,
-            psk,
-            psk_id,
-        )?;
-
-        Ok((ctx, enc))
-    }
+    ) -> Result<(Self, Self::EncapsulatedKey), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn setup_authpsk_recipient(
         enc: &Self::EncapsulatedKey,
@@ -475,64 +189,23 @@ impl Suite for DHKEM_X25519_SHA256_CHACHA20 {
         psk: &[u8],
         psk_id: &[u8],
         pubkey_s: &Self::PublicKey,
-    ) -> Result<Self, UnknownCryptoError> {
-        Self::check_psk_length(psk, psk_id)?;
-        Self::check_input_max_lengths(info)?;
-
-        let ss = x25519_hkdf_sha256::DhKem::auth_decap(enc, secret_key_r, pubkey_s)?;
-        Self::key_schedule(
-            &HpkeMode::AuthPsk,
-            ss.unprotected_as_bytes(),
-            info,
-            psk,
-            psk_id,
-        )
-    }
+    ) -> Result<Self, UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn seal(
         &mut self,
         plaintext: &[u8],
         aad: &[u8],
         out: &mut [u8],
-    ) -> Result<(), UnknownCryptoError> {
-        // Ensure we don't write anything to `out` if `increment_seq()` would fail.
-        if self.would_overflow() {
-            return Err(UnknownCryptoError);
-        }
-
-        let key = chacha20poly1305::SecretKey::from(self.key);
-        let nonce = self.compute_nonce();
-        chacha20poly1305::seal(&key, &nonce, plaintext, Some(aad), out)?;
-
-        self.increment_seq()
-    }
+    ) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
     fn open(
         &mut self,
         ciphertext: &[u8],
         aad: &[u8],
         out: &mut [u8],
-    ) -> Result<(), UnknownCryptoError> {
-        // Ensure we don't write anything to `out` if `increment_seq()` would fail.
-        if self.would_overflow() {
-            return Err(UnknownCryptoError);
-        }
+    ) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 
-        let key = chacha20poly1305::SecretKey::from(self.key);
-        let nonce = self.compute_nonce();
-        chacha20poly1305::open(&key, &nonce, ciphertext, Some(aad), out)?;
-
-        self.increment_seq()
-    }
-
-    fn export(&self, exporter_context: &[u8], out: &mut [u8]) -> Result<(), UnknownCryptoError> {
-        if out.len() > Self::EXPORT_SECRET_MAXLEN {
-            return Err(UnknownCryptoError);
-        }
-
-        Self::check_input_max_lengths(exporter_context)?;
-        Self::labeled_expand(&self.exporter_secret, b"sec", exporter_context, out)
-    }
+    fn export(&self, exporter_context: &[u8], out: &mut [u8]) -> Result<(), UnknownCryptoError> { panic!("STUB: not implemented") }
 }
 
 #[cfg(feature = "safe_api")]
@@ -547,7 +220,7 @@ mod test {
 
     #[test]
     #[cfg(feature = "safe_api")]
-    // format! is only available with std
+    
     fn test_omitted_debug() {
         let (_sk, pk) = DhKem::derive_keypair(&[0u8; 64]).unwrap();
         let (ctx, _enc) = DHKEM_X25519_SHA256_CHACHA20::setup_base_sender(&pk, &[0u8; 64]).unwrap();
@@ -579,13 +252,12 @@ mod test {
     fn test_error_on_lengths_base() {
         let (sk, pk) = DhKem::derive_keypair(&[0u8; 64]).unwrap();
         let (ctx, enc) = DHKEM_X25519_SHA256_CHACHA20::setup_base_sender(&pk, &[0u8; 64]).unwrap();
-        // Info
+        
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_base_sender(&pk, &[0u8; 64]).is_ok());
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_base_sender(&pk, &[0u8; 65]).is_err());
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_base_recipient(&enc, &sk, &[0u8; 64]).is_ok());
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_base_recipient(&enc, &sk, &[0u8; 65]).is_err());
 
-        // Export
         let mut out = [0u8; 64];
         let mut out_max = [0u8; (255 * DHKEM_X25519_SHA256_CHACHA20::NH) + 1];
         assert!(ctx.export(&[0u8; 64], &mut out).is_ok());
@@ -596,7 +268,7 @@ mod test {
     #[test]
     fn test_error_on_lengths_psk() {
         let (sk, pk) = DhKem::derive_keypair(&[0u8; 64]).unwrap();
-        // Info
+        
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_psk_sender(
             &pk, &[0u8; 65], &[0u8; 64], b"psk_id"
         )
@@ -606,7 +278,6 @@ mod test {
         )
         .is_ok());
 
-        // PSK
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_psk_sender(
             &pk, &[0u8; 64], &[0u8; 65], b"psk_id"
         )
@@ -643,7 +314,6 @@ mod test {
         )
         .is_ok());
 
-        // Export
         let mut out = [0u8; 64];
         let mut out_max = [0u8; (255 * DHKEM_X25519_SHA256_CHACHA20::NH) + 1];
         assert!(ctx.export(&[0u8; 64], &mut out).is_ok());
@@ -656,7 +326,7 @@ mod test {
         let (sk, pk) = DhKem::derive_keypair(&[0u8; 64]).unwrap();
         let (ctx, enc) =
             DHKEM_X25519_SHA256_CHACHA20::setup_auth_sender(&pk, &[0u8; 64], &sk).unwrap();
-        // Info
+        
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_auth_sender(&pk, &[0u8; 64], &sk).is_ok());
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_auth_sender(&pk, &[0u8; 65], &sk).is_err());
         assert!(
@@ -666,7 +336,6 @@ mod test {
             DHKEM_X25519_SHA256_CHACHA20::setup_auth_recipient(&enc, &sk, &[0u8; 65], &pk).is_err()
         );
 
-        // Export
         let mut out = [0u8; 64];
         let mut out_max = [0u8; (255 * DHKEM_X25519_SHA256_CHACHA20::NH) + 1];
         assert!(ctx.export(&[0u8; 64], &mut out).is_ok());
@@ -677,7 +346,7 @@ mod test {
     #[test]
     fn test_error_on_lengths_authpsk() {
         let (sk, pk) = DhKem::derive_keypair(&[0u8; 64]).unwrap();
-        // Info
+        
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_authpsk_sender(
             &pk, &[0u8; 65], &[0u8; 64], b"psk_id", &sk
         )
@@ -687,7 +356,6 @@ mod test {
         )
         .is_ok());
 
-        // PSK
         assert!(DHKEM_X25519_SHA256_CHACHA20::setup_authpsk_sender(
             &pk, &[0u8; 64], &[0u8; 65], b"psk_id", &sk
         )
@@ -725,7 +393,6 @@ mod test {
         )
         .is_ok());
 
-        // Export
         let mut out = [0u8; 64];
         let mut out_max = [0u8; (255 * DHKEM_X25519_SHA256_CHACHA20::NH) + 1];
         assert!(ctx.export(&[0u8; 64], &mut out).is_ok());
@@ -744,7 +411,7 @@ mod test {
         let plaintext = b"msg";
         let mut dst_out = [0u8; b"msg".len() + 16];
         assert!(ctx.seal(plaintext, b"", &mut dst_out).is_ok());
-        // Overflow:
+        
         assert!(ctx.increment_seq().is_err());
         assert!(ctx.seal(plaintext, b"", &mut dst_out).is_err());
 
@@ -754,7 +421,7 @@ mod test {
         let ciphertext = dst_out;
         let mut dst_out = [0u8; b"msg".len()];
         assert!(ctx.open(&ciphertext, b"", &mut dst_out).is_ok());
-        // Overflow:
+        
         assert!(ctx.increment_seq().is_err());
         assert!(ctx.open(&ciphertext, b"", &mut dst_out).is_err());
 
